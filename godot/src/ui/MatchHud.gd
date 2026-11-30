@@ -19,6 +19,7 @@ var _fps_label: Label
 var _fps_accum := 0.0
 var _fps_frames := 0
 var _show_fps := false
+var _fps_tip_shown := false      # one-time FPS tip per session
 var _vignette: ColorRect
 var _announce_label: Label
 var _last_respawn_text := ""
@@ -421,6 +422,36 @@ func _reduced_motion() -> bool:
 	return Settings.reduced_motion()
 
 
+func _maybe_show_fps_tip() -> void:
+	## One-time tip on mobile web: if you see display glitches, lower Max FPS in Settings → Video.
+	if _fps_tip_shown:
+		return
+	if not Settings._is_mobile_web():
+		return
+	if DisplayServer.get_name() == "headless":
+		return
+	_fps_tip_shown = true
+	var tip := Label.new()
+	tip.name = "FpsTip"
+	tip.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	tip.offset_bottom = -48.0
+	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tip.add_theme_font_size_override("font_size", 15)
+	tip.add_theme_color_override("font_color", Color(1.0, 0.95, 0.85, 1.0))
+	tip.add_theme_constant_override("outline_size", 6)
+	tip.add_theme_color_override("font_outline_color", Color(0.1, 0.03, 0.0, 0.95))
+	tip.text = "Experiencing display issues? Open SETTINGS → VIDEO → Max FPS and try 30 or 50."
+	tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(tip)
+	var t := create_tween()
+	t.tween_interval(8.0)
+	t.tween_property(tip, "modulate:a", 0.0, 1.2)
+	t.tween_callback(func() -> void:
+		if is_instance_valid(tip):
+			tip.queue_free())
+
+
 func _on_hurt(amount: float, _attacker_id: String) -> void:
 	if _vignette == null:
 		return
@@ -579,6 +610,7 @@ func _on_match_started() -> void:
 	_dead = false
 	_refresh_banner()
 	_refresh_scoreboard()
+	_maybe_show_fps_tip()
 
 
 func _exit_tree() -> void:

@@ -9,9 +9,11 @@ extends StaticBody3D
 ## so a single rocket cannot flood the tree with hundreds of RigidBody3Ds.
 
 signal smashed(obstacle_name: String)
+signal respawned(obstacle_name: String)
 
 const VFX := preload("res://src/game/VfxFactory.gd")
 const MAX_OBSTACLE_DEBRIS := 24
+const RESPAWN_TIME := 60.0  # seconds
 
 @export var max_health := 60.0
 @export var debris_pieces := 5
@@ -23,11 +25,15 @@ const MAX_OBSTACLE_DEBRIS := 24
 ## Area3Ds would be pure mobile overhead — those segments are still smashable
 ## by weapons and blasts.
 @export var enable_smash_trigger := true
+## When false, the obstacle cannot be smashed by bike impact (speed trigger),
+## but can still be destroyed by weapons/explosions via take_damage().
+@export var destructible_by_impact := true
 
 var _intact := true
 var _health := 60.0
 var _body_size := Vector3.ONE
 var _damage_mat: StandardMaterial3D = null
+var _respawn_timer: Timer = null
 
 static var _debris_meshes: Array[BoxMesh] = []
 static var _debris_shapes: Array[BoxShape3D] = []
@@ -61,7 +67,8 @@ func _ready() -> void:
 			if shape is BoxShape3D:
 				_body_size = (shape as BoxShape3D).size
 				break
-	if not enable_smash_trigger:
+	# Only create the speed-trigger Area3D if both flags allow impact destruction.
+	if not enable_smash_trigger or not destructible_by_impact:
 		return
 	var area := Area3D.new()
 	area.name = "SmashTrigger"
@@ -201,3 +208,31 @@ func smash(impulse: Vector3 = Vector3.ZERO) -> void:
 		elif sfx.has_method("play"):
 			sfx.call("play", "impact", -5.0, 0.8)
 	emit_signal("smashed", obstacle_name)
+
+	# Schedule respawn after 60 seconds.
+	if _respawn_timer == null:
+		_respawn_timer = Timer.new()
+		_respawn_timer.one_shot = true
+		_respawn_timer.wait_time = RESPAWN_TIME
+		_respawn_timer.timeout.connect(_on_respawn_timeout)
+		add_child(_respawn_timer)
+	_respawn_timer.start()
+
+
+func _on_respawn_timeout() -> void:
+	_intact = true
+	_health = max_health
+	collision_layer = 1
+	collision_mask = 1
+	# Restore visuals and colliders.
+	for child in get_children():
+		if child is VisualInstance3D:
+			(child as VisualInstance3D).visible = true
+		elif child is CollisionShape3D:
+			(child as CollisionShape3D).set_deferred("disabled", false)
+		elif child is Area3D and child.name == "SmashTrigger":
+			(child as Area3D).set_deferred("monitoring", true)
+	# Reset damage material if any.
+	if _damage_mat != null:
+		_damage_mat.emission_enabled = false
+	emit_signal("respawned", obstacle_name)

@@ -167,6 +167,18 @@ func _initialize() -> void:
 	_add_building(root, "RaceTower", "Race Control",
 			Vector3(0.0, 0.0, -28.0), Vector3(5.2, 5.4, 4.6), Color(0.32, 0.40, 0.50))
 
+	# ---------------- cones around start/finish and infield
+	_add_cone(root, "ConeSF1", Vector3(0.0, 0.0, -68.0))
+	_add_cone(root, "ConeSF2", Vector3(-4.0, 0.0, -68.0))
+	_add_cone(root, "ConeSF3", Vector3(4.0, 0.0, -68.0))
+	_add_cone(root, "ConeSF4", Vector3(-8.0, 0.0, -64.0))
+	_add_cone(root, "ConeSF5", Vector3(8.0, 0.0, -64.0))
+	_add_cone(root, "ConeCenter1", Vector3(0.0, 0.0, 0.0))
+	_add_cone(root, "ConeCenter2", Vector3(-10.0, 0.0, 0.0))
+	_add_cone(root, "ConeCenter3", Vector3(10.0, 0.0, 0.0))
+	_add_cone(root, "ConeCenter4", Vector3(0.0, 0.0, 15.0))
+	_add_cone(root, "ConeCenter5", Vector3(0.0, 0.0, -15.0))
+
 	# ---------------- Ambient dust motes
 	var ambient := Node3D.new()
 	ambient.name = "AmbientVfx"
@@ -1368,6 +1380,7 @@ func _add_ramp(root: Node, ramp_name: String, pos: Vector3, rot_deg: Vector3,
 	ramp.name = ramp_name
 	ramp.set_script(load(OBSTACLE))
 	ramp.set("obstacle_name", ramp_name)
+	ramp.set("destructible_by_impact", false)
 
 	var plank_shape := BoxShape3D.new()
 	plank_shape.size = Vector3(width, 0.16, 3.5)
@@ -1542,6 +1555,39 @@ func _add_building(root: Node, node_name: String, display_name: String,
 
 	DECOR.dress(b, size, display_name)
 	root.add_child(b)
+
+
+func _add_cone(root: Node, cone_name: String, pos: Vector3) -> void:
+	var cone := StaticBody3D.new()
+	cone.name = cone_name
+	cone.set_script(load(OBSTACLE))
+	cone.set("obstacle_name", cone_name)
+	cone.set("max_health", 15.0)
+	cone.set("debris_pieces", 0)
+	cone.set("spawn_debris", false)
+	cone.set("enable_smash_trigger", true)
+	cone.set("destructible_by_impact", true)
+	var col := CollisionShape3D.new()
+	var shape := CylinderShape3D.new()
+	shape.radius = 0.35
+	shape.height = 0.9
+	col.shape = shape
+	col.position = Vector3(0.0, shape.height * 0.5, 0.0)
+	cone.add_child(col)
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.0
+	mesh.bottom_radius = shape.radius
+	mesh.height = shape.height
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.95, 0.35, 0.15, 1)
+	mat.roughness = 0.7
+	mesh.material = mat
+	var inst := MeshInstance3D.new()
+	inst.mesh = mesh
+	inst.position = Vector3(0.0, shape.height * 0.5, 0.0)
+	cone.add_child(inst)
+	cone.position = pos
+	root.add_child(cone)
 
 
 # --------------------------------------------------------------- match HUD ---

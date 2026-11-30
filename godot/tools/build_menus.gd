@@ -442,6 +442,7 @@ func _build_settings() -> void:
 	rows.add_child(_setting_row("FullscreenRow", "Fullscreen", _check("Fullscreen", "", true)))
 	rows.add_child(_slider_row("FovRow", "Field of view", _slider("Fov", 50.0, 100.0, 1.0, 62.0), _value_label("FovValue", "62°")))
 	rows.add_child(_setting_row("ShowFpsRow", "Show FPS", _check("ShowFps", "", false)))
+	rows.add_child(_setting_row("MaxFpsRow", "Max FPS", _option("MaxFps", ["Unlimited", "30", "50", "60"])))
 
 	# ----- audio
 	rows.add_child(_section_header("AudioHeader", "AUDIO"))
@@ -456,6 +457,7 @@ func _build_settings() -> void:
 	rows.add_child(_slider_row("SteerSensitivityRow", "Steering", _slider("SteerSensitivity", 0.3, 2.0, 0.05, 1.0), _value_label("SteerSensitivityValue", "1.00")))
 	rows.add_child(_slider_row("DodgeSizeRow", "Dodge pad size", _slider("DodgeSize", 0.7, 1.6, 0.05, 1.0), _value_label("DodgeSizeValue", "1.00")))
 	rows.add_child(_setting_row("TouchForceRow", "Always show touch pad", _check("TouchForce", "", false)))
+	rows.add_child(_setting_row("FlipControlsRow", "Flip controls (swap pads)", _check("FlipControls", "", false)))
 
 	# ----- gameplay
 	rows.add_child(_section_header("GameplayHeader", "GAMEPLAY"))
@@ -531,6 +533,7 @@ func _verify() -> void:
 					"SafeMargin/VBox/Scroll/Rows/FovRow/Fov",
 					"SafeMargin/VBox/Scroll/Rows/FovRow/FovValue",
 					"SafeMargin/VBox/Scroll/Rows/ShowFpsRow/ShowFps",
+					"SafeMargin/VBox/Scroll/Rows/MaxFpsRow/MaxFps",
 					"SafeMargin/VBox/Scroll/Rows/MasterRow/Master",
 					"SafeMargin/VBox/Scroll/Rows/MasterRow/MasterValue",
 					"SafeMargin/VBox/Scroll/Rows/SfxRow/Sfx",

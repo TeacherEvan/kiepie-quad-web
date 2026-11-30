@@ -133,6 +133,20 @@ func _initialize() -> void:
 	_add_cover(root, "CoverE", Vector3(30.0, 0.9, 22.0), Vector3(2.5, 1.8, 4.0))
 	_add_cover(root, "CoverF", Vector3(-30.0, 0.9, -22.0), Vector3(2.5, 1.8, 4.0))
 
+	# ---------------- cones (smashable by impact and weapons)
+	_add_cone(root, "ConeN1", Vector3(0.0, 0.0, 30.0))
+	_add_cone(root, "ConeN2", Vector3(-8.0, 0.0, 30.0))
+	_add_cone(root, "ConeN3", Vector3(8.0, 0.0, 30.0))
+	_add_cone(root, "ConeS1", Vector3(0.0, 0.0, -30.0))
+	_add_cone(root, "ConeS2", Vector3(-8.0, 0.0, -30.0))
+	_add_cone(root, "ConeS3", Vector3(8.0, 0.0, -30.0))
+	_add_cone(root, "ConeE1", Vector3(30.0, 0.0, 0.0))
+	_add_cone(root, "ConeE2", Vector3(30.0, 0.0, -8.0))
+	_add_cone(root, "ConeE3", Vector3(30.0, 0.0, 8.0))
+	_add_cone(root, "ConeW1", Vector3(-30.0, 0.0, 0.0))
+	_add_cone(root, "ConeW2", Vector3(-30.0, 0.0, -8.0))
+	_add_cone(root, "ConeW3", Vector3(-30.0, 0.0, 8.0))
+
 	# ---------------- destructible buildings
 	_add_building(root, "Workshop", "Workshop",
 			Vector3(-16.0, 0.0, 16.0), Vector3(6.5, 3.4, 5.0), Color(0.44, 0.31, 0.25))
@@ -689,6 +703,39 @@ func _add_cover(root: Node, cover_name: String, pos: Vector3, size: Vector3) -> 
 	root.add_child(body)
 
 
+func _add_cone(root: Node, cone_name: String, pos: Vector3) -> void:
+	var cone := StaticBody3D.new()
+	cone.name = cone_name
+	cone.set_script(load(OBSTACLE))
+	cone.set("obstacle_name", cone_name)
+	cone.set("max_health", 15.0)
+	cone.set("debris_pieces", 0)
+	cone.set("spawn_debris", false)
+	cone.set("enable_smash_trigger", true)
+	cone.set("destructible_by_impact", true)
+	var col := CollisionShape3D.new()
+	var shape := CylinderShape3D.new()
+	shape.radius = 0.35
+	shape.height = 0.9
+	col.shape = shape
+	col.position = Vector3(0.0, shape.height * 0.5, 0.0)
+	cone.add_child(col)
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.0
+	mesh.bottom_radius = shape.radius
+	mesh.height = shape.height
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.95, 0.35, 0.15, 1)
+	mat.roughness = 0.7
+	mesh.material = mat
+	var inst := MeshInstance3D.new()
+	inst.mesh = mesh
+	inst.position = Vector3(0.0, shape.height * 0.5, 0.0)
+	cone.add_child(inst)
+	cone.position = pos
+	root.add_child(cone)
+
+
 # ------------------------------------------------------------------- ramps ---
 
 func _add_ramp(root: Node, ramp_name: String, pos: Vector3, rot_deg: Vector3) -> void:
@@ -703,6 +750,7 @@ func _add_ramp(root: Node, ramp_name: String, pos: Vector3, rot_deg: Vector3) ->
 	ramp.name = ramp_name
 	ramp.set_script(load(OBSTACLE))
 	ramp.set("obstacle_name", ramp_name)
+	ramp.set("destructible_by_impact", false)
 
 	var plank_shape := BoxShape3D.new()
 	plank_shape.size = Vector3(2.7, 0.16, 3.5)

@@ -65,6 +65,7 @@ func _connect_controls() -> void:
 	_bind_check("GlowRow/Glow", "video", "glow")
 	_bind_check("FullscreenRow/Fullscreen", "video", "fullscreen")
 	_bind_check("ShowFpsRow/ShowFps", "video", "show_fps")
+	_bind_option("MaxFpsRow/MaxFps", "video", "max_fps", [0, 30, 50, 60])
 
 	_bind_slider("MasterRow/Master", "MasterRow/MasterValue", "audio", "master", "%.0f%%")
 	_bind_slider("SfxRow/Sfx", "SfxRow/SfxValue", "audio", "sfx", "%.0f%%")
@@ -75,6 +76,7 @@ func _connect_controls() -> void:
 	_bind_slider("SteerSensitivityRow/SteerSensitivity", "SteerSensitivityRow/SteerSensitivityValue", "controls", "steer_sensitivity", "%.2f")
 	_bind_slider("DodgeSizeRow/DodgeSize", "DodgeSizeRow/DodgeSizeValue", "controls", "dodge_size", "%.2f")
 	_bind_check("TouchForceRow/TouchForce", "controls", "touch_force")
+	_bind_check("FlipControlsRow/FlipControls", "controls", "flip_controls")
 
 	_bind_line("DisplayNameRow/DisplayName", "gameplay", "display_name")
 	var display_name := _c("DisplayNameRow/DisplayName") as LineEdit
@@ -174,6 +176,18 @@ func _bind_line(path: String, section: String, key: String) -> void:
 	)
 
 
+func _bind_option(path: String, section: String, key: String, values: Array) -> void:
+	var opt := _c(path) as OptionButton
+	if opt == null:
+		return
+	opt.item_selected.connect(func(i):
+		if _refreshing:
+			return
+		Sfx.play_ui("ui_click")
+		Settings.set_value(section, key, values[i])
+	)
+
+
 # ----------------------------------------------------------------- refresh ---
 
 func _effective_val(section: String, key: String, fallback: Variant) -> Variant:
@@ -202,6 +216,15 @@ func _set_check(path: String, section: String, key: String) -> void:
 		cb.set_pressed_no_signal(bool(_effective_val(section, key, false)))
 
 
+func _set_option(path: String, section: String, key: String, values: Array) -> void:
+	var opt := _c(path) as OptionButton
+	if opt == null:
+		return
+	var val := int(_effective_val(section, key, 0))
+	var idx := values.find(val)
+	opt.selected = idx if idx >= 0 else 0
+
+
 func _set_line(path: String, section: String, key: String, fallback: String) -> void:
 	var le := _c(path) as LineEdit
 	if le:
@@ -223,6 +246,7 @@ func _refresh_all() -> void:
 	_set_check("GlowRow/Glow", "video", "glow")
 	_set_check("FullscreenRow/Fullscreen", "video", "fullscreen")
 	_set_check("ShowFpsRow/ShowFps", "video", "show_fps")
+	_set_option("MaxFpsRow/MaxFps", "video", "max_fps", [0, 30, 50, 60])
 
 	_set_slider("MasterRow/Master", "MasterRow/MasterValue", "audio", "master", "%.0f%%")
 	_set_slider("SfxRow/Sfx", "SfxRow/SfxValue", "audio", "sfx", "%.0f%%")
@@ -233,6 +257,7 @@ func _refresh_all() -> void:
 	_set_slider("SteerSensitivityRow/SteerSensitivity", "SteerSensitivityRow/SteerSensitivityValue", "controls", "steer_sensitivity", "%.2f")
 	_set_slider("DodgeSizeRow/DodgeSize", "DodgeSizeRow/DodgeSizeValue", "controls", "dodge_size", "%.2f")
 	_set_check("TouchForceRow/TouchForce", "controls", "touch_force")
+	_set_check("FlipControlsRow/FlipControls", "controls", "flip_controls")
 
 	_set_line("DisplayNameRow/DisplayName", "gameplay", "display_name", "RIDER")
 	var color := _c("ColorRow/Color") as ColorPickerButton

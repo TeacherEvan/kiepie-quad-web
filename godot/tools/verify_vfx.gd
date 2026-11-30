@@ -352,8 +352,8 @@ func _layout() -> void:
 		var drums: Array = arena.get_tree().get_nodes_in_group("hazard")
 		_check(ramps.size() == 10, "Arena has 10 ramps (got %d)" % ramps.size())
 		_check(buildings.size() == 7, "Arena has 7 destructible buildings (got %d)" % buildings.size())
-		_check(obstacles.size() == 20,
-				"Arena has 20 destructible obstacles (4 kerbs + 6 cover + 10 ramps; got %d)" % obstacles.size())
+		_check(obstacles.size() == 32,
+				"Arena has 32 destructible obstacles (4 kerbs + 6 cover + 10 ramps + 12 cones; got %d)" % obstacles.size())
 		# Obstacles are smashable but must not touch the building-only HUD counter.
 		# Probe a fresh node, not a scene fixture: smashing the live arena would
 		# spawn debris/VFX and disable a collider under later assertions.
@@ -417,8 +417,8 @@ func _layout() -> void:
 		var hud := ride.get_node_or_null("HUD")
 		_check(ramps.size() == 6, "TestRide has 6 ramps (got %d)" % ramps.size())
 		_check(buildings.size() == 4, "TestRide has 4 buildings (got %d)" % buildings.size())
-		_check(obstacles.size() == 6,
-				"TestRide has 6 destructible ramps (got %d)" % obstacles.size())
+		_check(obstacles.size() == 34,
+				"TestRide has 34 destructible obstacles (6 ramps + 24 cones + 4 buildings) (got %d)" % obstacles.size())
 		var total: Variant = hud.get("_total") if hud != null else null
 		_check(hud != null and int(total) == 4,
 				"TestRide HUD total follows the building count (got %s)" % str(total))

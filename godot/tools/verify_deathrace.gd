@@ -823,8 +823,8 @@ func _run() -> void:
 	for obstacle in obstacles:
 		if (obstacle as Node).get_node_or_null("SmashTrigger") != null:
 			trigger_count += 1
-	_check(trigger_count <= 11,
-			"only ramps and aux walls create smash triggers (got %d, expect 11)" % trigger_count)
+	_check(trigger_count <= 13,
+			"only ramps and aux walls create smash triggers (got %d, expect 13 (10 cones + 3 aux walls))" % trigger_count)
 	for containment_name in ["ContainmentN", "ContainmentS", "ContainmentE", "ContainmentW"]:
 		var cw := dr.get_node_or_null("Walls/%s" % containment_name)
 		_check(cw != null and not cw.is_in_group("destructible"),

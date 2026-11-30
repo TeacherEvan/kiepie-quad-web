@@ -85,6 +85,14 @@ func _run() -> void:
 			"apply_mobile_fps_cap() sets Engine.max_fps to 50 (got %d)" % Engine.max_fps)
 	Engine.max_fps = prev_fps
 
+	# flip_controls setting defaults to false.
+	_check(bool(settings.call("get_value", "controls", "flip_controls", false)) == false,
+			"flip_controls defaults to false")
+	settings.call("set_value", "controls", "flip_controls", true)
+	_check(bool(settings.call("get_value", "controls", "flip_controls", false)) == true,
+			"flip_controls can be set to true")
+	settings.call("set_value", "controls", "flip_controls", false)
+
 	# v1 -> v2 config migration forces fullscreen ON for existing players once.
 	var v1 := ConfigFile.new()
 	v1.set_value("meta", "version", 1)
@@ -102,6 +110,8 @@ func _run() -> void:
 		var sm := sm_ps.instantiate()
 		var fs := sm.get_node_or_null("SafeMargin/VBox/Scroll/Rows/FullscreenRow/Fullscreen") as BaseButton
 		_check(fs != null and fs.button_pressed, "SettingsMenu Fullscreen checkbox defaults to ON")
+		var fc := sm.get_node_or_null("SafeMargin/VBox/Scroll/Rows/FlipControlsRow/FlipControls") as BaseButton
+		_check(fc != null and not fc.button_pressed, "SettingsMenu FlipControls checkbox defaults to OFF")
 		root.add_child(sm)
 		await process_frame
 		var sens := sm.get_node_or_null("SafeMargin/VBox/Scroll/Rows/SteerSensitivityRow/SteerSensitivity") as HSlider

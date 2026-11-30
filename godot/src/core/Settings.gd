@@ -22,6 +22,7 @@ const DEFAULTS := {
 		"fullscreen": true,
 		"fov": 62.0,
 		"show_fps": false,
+		"max_fps": 0,               # 0 = unlimited, 30/50/60 = capped
 	},
 	"audio": {
 		"master": 0.9,
@@ -34,6 +35,7 @@ const DEFAULTS := {
 		"dodge_size": 1.0,          # scales the right drive pad (fire/dodge zones)
 		"steer_sensitivity": 1.0,
 		"touch_force": false,
+		"flip_controls": false,     # swap left/right pad roles (gas/steer <-> fire/dodge)
 	},
 	"gameplay": {
 		"display_name": "RIDER",
@@ -280,9 +282,20 @@ func mobile_max_fps() -> int:
 	return MOBILE_MAX_FPS
 
 
-func _apply_resolution_scale() -> void:
+func effective_max_fps() -> int:
+	## Returns the effective max FPS: user setting if set, else mobile cap on mobile web, else 0 (unlimited).
+	var user_fps := int(get_value("video", "max_fps", 0))
+	if user_fps > 0:
+		return user_fps
 	if _is_mobile_web():
-		apply_mobile_fps_cap()
+		return MOBILE_MAX_FPS
+	return 0
+
+
+func _apply_resolution_scale() -> void:
+	var fps := effective_max_fps()
+	if fps > 0:
+		Engine.max_fps = fps
 	var vp := get_viewport()
 	if vp != null:
 		var scale := effective_resolution_scale()
@@ -437,6 +450,7 @@ func apply_all() -> void:
 	_apply("video", "shadows", get_value("video", "shadows"))
 	_apply("video", "glow", get_value("video", "glow"))
 	_apply("video", "show_fps", get_value("video", "show_fps"))
+	_apply("video", "max_fps", get_value("video", "max_fps"))
 
 
 func _apply(section: String, key: String, value: Variant) -> void:
@@ -472,6 +486,8 @@ func _apply(section: String, key: String, value: Variant) -> void:
 				_apply_shadows_to_tree()
 			elif key == "glow":
 				_apply_glow_to_tree()
+			elif key == "max_fps":
+				_apply_resolution_scale()
 			# show_fps is consumed by MatchHud's optional FPS overlay
 		_:
 			pass

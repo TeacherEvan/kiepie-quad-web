@@ -343,30 +343,38 @@ func _add_cone_ring(root: Node, radius: float, count: int) -> void:
 
 
 func _add_cones(root: Node, positions: Array) -> void:
-	var cone_mesh := CylinderMesh.new()
-	cone_mesh.top_radius = 0.02
-	cone_mesh.bottom_radius = 0.16
-	cone_mesh.height = 0.7
-	var cone_mat := StandardMaterial3D.new()
-	var cone_tex := load("res://assets/tex_cone.png") as Texture2D
-	cone_mat.albedo_texture = cone_tex
-	cone_mat.albedo_color = Color(1.0, 1.0, 1.0, 1)
-	cone_mat.roughness = 0.45
-	cone_mesh.material = cone_mat
-	var cone_shape := CylinderShape3D.new()
-	cone_shape.height = 0.7
-	cone_shape.radius = 0.17
-
-	for pos in positions:
-		var body := StaticBody3D.new()
+	for i in range(positions.size()):
+		var pos: Vector3 = positions[i]
+		var cone := StaticBody3D.new()
+		cone.name = "Cone%d" % i
+		cone.set_script(load(OBSTACLE))
+		cone.set("obstacle_name", "Cone%d" % i)
+		cone.set("max_health", 15.0)
+		cone.set("debris_pieces", 0)
+		cone.set("spawn_debris", false)
+		cone.set("enable_smash_trigger", true)
+		cone.set("destructible_by_impact", true)
 		var col := CollisionShape3D.new()
-		col.shape = cone_shape
-		body.add_child(col)
-		var mesh := MeshInstance3D.new()
-		mesh.mesh = cone_mesh
-		body.add_child(mesh)
-		body.position = pos
-		root.add_child(body)
+		var shape := CylinderShape3D.new()
+		shape.radius = 0.35
+		shape.height = 0.9
+		col.shape = shape
+		col.position = Vector3(0.0, shape.height * 0.5, 0.0)
+		cone.add_child(col)
+		var mesh := CylinderMesh.new()
+		mesh.top_radius = 0.0
+		mesh.bottom_radius = shape.radius
+		mesh.height = shape.height
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.95, 0.35, 0.15, 1)
+		mat.roughness = 0.7
+		mesh.material = mat
+		var inst := MeshInstance3D.new()
+		inst.mesh = mesh
+		inst.position = Vector3(0.0, shape.height * 0.5, 0.0)
+		cone.add_child(inst)
+		cone.position = pos
+		root.add_child(cone)
 
 
 const OBSTACLE := "res://src/DestructibleObstacle.gd"
@@ -386,6 +394,7 @@ func _add_ramp(root: Node, ramp_name: String, pos: Vector3, rot_deg: Vector3) ->
 	ramp.name = ramp_name
 	ramp.set_script(load(OBSTACLE))
 	ramp.set("obstacle_name", ramp_name)
+	ramp.set("destructible_by_impact", false)
 
 	var plank_shape := BoxShape3D.new()
 	plank_shape.size = Vector3(2.7, 0.16, 3.5)
