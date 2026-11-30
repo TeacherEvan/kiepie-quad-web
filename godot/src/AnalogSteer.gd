@@ -1,7 +1,7 @@
 extends Control
-## Analog steering + push-forward turbo pad drawn by the touch overlay (see TouchControls.gd).
-## A thumb slides horizontally to steer proportionally, and pushes upward past the
-## forward threshold to engage turbo while keeping steering live.
+## The LEFT driving pad drawn by the touch overlay (see TouchControls.gd).
+## A resting finger holds GAS, horizontal sliding steers proportionally, pushing
+## upward past the forward threshold engages turbo and pulling back brakes.
 ## Pure view: all input handling lives in TouchControls.
 
 var value := 0.0        ## -1 .. 1, left .. right (display only; overlay owns the truth)
@@ -9,11 +9,13 @@ var turbo_value := 0.0  ## 0 .. 1 upward deflection (display only)
 var turbo_active := false
 var reverse_value := 0.0  ## 0 .. 1 downward deflection (display only)
 var reverse_active := false
+var gas_active := false   ## true while any finger rests on the pad (throttle live)
 var _display_value := 0.0
 var _display_turbo := 0.0
 var _display_reverse := 0.0
 var _drawn_turbo_active := false
 var _drawn_reverse_active := false
+var _drawn_gas := false
 
 const DEADZONE := 0.15
 const TRACK := Color(0.08, 0.10, 0.14, 0.86)
@@ -22,6 +24,7 @@ const TRACK_EDGE := Color(0.55, 0.65, 0.78, 0.62)
 const TRACK_SPECULAR := Color(1.0, 1.0, 1.0, 0.12)
 const CENTER := Color(0.92, 0.94, 0.98, 0.42)
 const DEADZONE_MARK := Color(0.75, 0.82, 0.92, 0.35)
+const GAS_TINT := Color(0.30, 0.86, 0.62, 0.14)
 const GLOW_ACTIVE := Color(1.0, 0.62, 0.16, 0.32)
 const TURBO_GLOW := Color(1.0, 0.74, 0.14, 0.42)
 const TURBO_GUIDE := Color(1.0, 0.84, 0.42, 0.82)
@@ -49,6 +52,7 @@ func _process(delta: float) -> void:
 	var prev_r := _display_reverse
 	var prev_active := _drawn_turbo_active
 	var prev_rev_active := _drawn_reverse_active
+	var prev_gas := _drawn_gas
 	if Settings.reduced_motion():
 		_display_value = value
 		_display_turbo = turbo_value
@@ -60,11 +64,13 @@ func _process(delta: float) -> void:
 		_display_reverse = lerpf(_display_reverse, reverse_value, alpha)
 	_drawn_turbo_active = turbo_active
 	_drawn_reverse_active = reverse_active
+	_drawn_gas = gas_active
 	if not is_equal_approx(prev_x, _display_value) \
 			or not is_equal_approx(prev_t, _display_turbo) \
 			or not is_equal_approx(prev_r, _display_reverse) \
 			or prev_active != _drawn_turbo_active \
-			or prev_rev_active != _drawn_reverse_active:
+			or prev_rev_active != _drawn_reverse_active \
+			or prev_gas != _drawn_gas:
 		queue_redraw()
 
 
@@ -88,6 +94,16 @@ func _draw() -> void:
 	draw_rect(Rect2(r, pad, w - 2.0 * r, h - 2.0 * pad), TRACK_INNER)
 	draw_circle(Vector2(r, r), ir, TRACK_INNER)
 	draw_circle(Vector2(w - r, r), ir, TRACK_INNER)
+
+	# A quiet green wash says "gas is live" whenever a finger rests here.
+	if gas_active:
+		var inset := pad + 1.0
+		var wr := w - 2.0 * inset
+		var hr := h - 2.0 * inset
+		var rr := maxf(hr * 0.5, 1.0)
+		draw_rect(Rect2(inset + rr, inset, maxf(wr - 2.0 * rr, 1.0), hr), GAS_TINT)
+		draw_circle(Vector2(inset + rr, inset + rr), rr, GAS_TINT)
+		draw_circle(Vector2(inset + wr - rr, inset + rr), rr, GAS_TINT)
 
 	# Upward turbo zone glow when pushed forward
 	if _display_turbo > 0.02 or turbo_active:

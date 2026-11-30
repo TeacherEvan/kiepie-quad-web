@@ -44,6 +44,16 @@ func _drag(index: int, pos: Vector2) -> void:
 	_overlay.call("_on_pointer_move", index, pos)
 
 
+func _steer_at(layer: CanvasLayer, x: float, y: float) -> Vector2:
+	var pad := layer.get_node_or_null("AnalogSteer") as Control
+	if pad == null:
+		return Vector2.ZERO
+	var r := pad.get_global_rect()
+	return Vector2(
+			r.get_center().x + x * (r.size.x * 0.5 - 30.0),
+			r.get_center().y - y * (r.size.y * 0.5 - 10.0))
+
+
 func _drive_at(layer: CanvasLayer, x: float, y: float) -> Vector2:
 	var pad := layer.get_node_or_null("AnalogDrive") as Control
 	if pad == null:
@@ -143,7 +153,7 @@ func _run() -> void:
 		else:
 			var cannons_node := combat.get("cannons") as Node
 			# Aim straight at a drum so the old target-scan auto-fire would have
-			# fired — gas alone must now fire nothing.
+			# fired — gas on the left pad alone must fire nothing.
 			var drum := ride.get_node_or_null("FuelDrum0") as Node3D
 			if drum != null:
 				var look := Vector3(drum.global_position.x, bike.global_position.y, drum.global_position.z)
@@ -151,34 +161,41 @@ func _run() -> void:
 			if cannons_node != null:
 				cannons_node.set("_cooldown", 0.0)
 			var before_gas := _count_projectiles(ride)
-			_touch(0, _drive_at(layer, 0.0, 0.0), true)
-			_mouse(_drive_at(layer, 0.0, 0.0), true)   # paired emulated mouse press
+			_touch(0, _steer_at(layer, 0.0, 0.0), true)
+			_mouse(_steer_at(layer, 0.0, 0.0), true)   # paired emulated mouse press
 			for i in range(8):
 				await physics_frame
 				await process_frame
 			var after_gas := _count_projectiles(ride)
 			_check(after_gas == before_gas,
 					"mobile gas-only fires nothing (no auto-fire) (%d -> %d)" % [before_gas, after_gas])
+			# Release the left-pad gas finger before driving the right D-pad: a
+			# single emulated mouse pointer can only own one pad at a time.
+			_touch(0, _steer_at(layer, 0.0, 0.0), false)
+			_mouse(_steer_at(layer, 0.0, 0.0), false)
+			await process_frame
 			# Push UP: manual fire, continuously across the cannon cooldown.
 			var shots := [0]
 			if cannons_node != null and cannons_node.has_signal("fired"):
 				cannons_node.connect("fired", func(_tok: String) -> void: shots[0] += 1)
-			_drag(0, _drive_at(layer, 0.0, 1.0))
+			_touch(1, _drive_at(layer, 0.0, 0.0), true)
+			_mouse(_drive_at(layer, 0.0, 0.0), true)
+			_drag(1, _drive_at(layer, 0.0, 1.0))
 			for i in range(22):
 				await physics_frame
 				await process_frame
 			# Count fired() cycles, not live projectiles: old shots expire while
 			# new ones spawn, so a raw child count can stay flat or even drop.
-			_check(shots[0] >= 2, "right-pad UP fires continuously on cooldown (%d cycles)" % shots[0])
+			_check(shots[0] >= 2, "right D-pad UP fires continuously on cooldown (%d cycles)" % shots[0])
 			# Return to centre: firing stops.
-			_drag(0, _drive_at(layer, 0.0, 0.0))
+			_drag(1, _drive_at(layer, 0.0, 0.0))
 			for i in range(4):
 				await process_frame
 			var stop_mark := int(shots[0])
 			for i in range(10):
 				await process_frame
 			_check(shots[0] == stop_mark, "releasing UP stops firing (%d -> %d cycles)" % [stop_mark, shots[0]])
-			_touch(0, _drive_at(layer, 0.0, 0.0), false)
+			_touch(1, _drive_at(layer, 0.0, 0.0), false)
 			_mouse(_drive_at(layer, 0.0, 0.0), false)
 			# Repeated shots never overheat or lock out firing, and heat props are absent.
 			if cannons_node != null:

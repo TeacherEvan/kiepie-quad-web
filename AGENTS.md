@@ -85,23 +85,26 @@ godot-4.3 --headless --path godot --export-release "Web" "$PWD/web/index.html"
   use `tools/_check_scripts.gd` instead.
 - `run_gates.sh` runs **33 gates**: truth, stability, touch, features, smash_impact, diag2,
   cannons, settings, match_rules, combat, kill_flow, appeal, accessibility, talo_backend,
-  audit_regressions, controls, dodge, rollover, vfx, practice, multiplayer, pogo, aston, evan, evan_weapons, deathrace, check_scripts + `touch_multitouch` (runs under xvfb, not headless —
+  audit_regressions, controls, dodge, rollover, vfx, practice, multiplayer, pogo, aston, evan, evan_weapons, lea, lea_weapons, deathrace, check_scripts + `touch_multitouch` (runs under xvfb, not headless —
   synthesized touch needs a real window) + GdUnit4 + `scene_sync` (tracked `.tscn` must equal
   the builders' output modulo resource-id churn; hand edits to generated scenes fail loudly) + `web_hygiene` (`check_web_hygiene.py`). `audit_regressions` locks the surgical-audit
   defects: forged `state` events, 3-stop VFX gradients, exhaust axis, malformed shot arrays and
   `respawn_at` as a future deadline. `settings` locks `Settings` v2 defaults (`video/fullscreen = true`),
   persistence, quality presets, reset, `v1 -> v2` fullscreen migration, and `SettingsMenu.tscn`'s
   default toggle state. `controls` locks the steering defect (see below) and the
-  `steer_sensitivity` setting; `dodge` locks the Q/E leap/cartwheel contract. `vfx` locks the
+  `steer_sensitivity` setting; `dodge` locks the Q/E leap/cartwheel contract. `settings` also
+  locks `MOBILE_MAX_FPS = 50` through `apply_mobile_fps_cap()`. `vfx` locks the
   effect contracts (reduced motion, quality scaling, scorch/scar caps, flat hit normals) and
-  level counts: Arena = 10 ramps / 7 buildings, TestRide = 6 ramps / 4 buildings, with spawn
-  and ramp clearances. `touch_multitouch` locks two-thumb driving (raw screen-touch indices
+  level counts: Arena = 10 ramps / 7 buildings / 20 destructible obstacles (4 kerbs + 6 cover +
+  10 ramps), TestRide = 6 ramps / 4 buildings / 6 destructible ramps, with spawn and ramp clearances.
+  Obstacles are smashable but never increment the building-only HUD counter.
+  `touch_multitouch` locks two-thumb driving (raw screen-touch indices
   own independent actions, refcounted holds, paired emulated-mouse double-handling, desktop mouse
   clicks, and real touches outranking the emulated mouse on the same pad) plus `TouchCapture`
   `MOUSE_FILTER_IGNORE` pass-through so `HUD/RestartBtn`, `HUD/ViewBtn`,
   `TouchHUD/BtnTouchToggle`, and keyboard `R` resets work cleanly.
   `practice` locks practice-mode cannons: TestRide's bike continuously fires via desktop hold-to-fire
-  AND the mobile right-analog UP gesture with zero overheat and NO auto-fire (`overheated`/`heat_changed`
+  AND the mobile right D-pad UP gesture with zero overheat and NO auto-fire (`overheated`/`heat_changed`
   & `HUD/HeatBar`/`HUD/HeatLabel` removed), `MenuBtn` exists, `RestartBtn` recovers dead riders, and
   no network kill broadcast happens in practice. `multiplayer` locks remote-player proxy spawning,
   visibility, and streamlined Arena HUD layout (`ArenaNet._create_remote()` uses `StaticBody3D`/`NetworkedBike.gd`,
@@ -261,7 +264,7 @@ godot-4.3 --headless --path godot --export-release "Web" "$PWD/web/index.html"
     `vehicle_profile` on `KiepieBike.gd` carries `bike|pogo|aston`; `SideCannons` PROFILES is
     keyed `bike`/`pogo`/`aston`.
   - `verify_pogo.gd` locks assignment determinism, roster-level guaranteed Nardus assignment (`VehicleRegistry.for_player_in_roster`), identical vehicle stats, the runtime swap, modular pivots (`Rider/Head`, `Stick/StickLower|SpringCoil|StickUpper`), live `SpringCoil` compression & `Head` follow-through, shoulder-pivoted `Rider/Arm_L` & `Rider/Arm_R` bird-wing flapping during turbo, weapon profile and the pogo ground datum (minZ = 0.000).
-  - `verify_deathrace.gd` locks Dashboard Battle Royale (default) & Death Race mode selection, `DeathRace.tscn` 550.6 m B-spline circuit with Serpent Esses, Furnace Bend, Canyon Switchback, and Victory Carousel physical chevron turn boards, continuous mitered jersey barriers (`BarrierConcrete` + `BarrierTopRail`), curved split pit lane, 2 loops with aprons/backstops, collision walls plus containment walls, 250×210 ground (with `LoopZone` centripetal adhesion, 3 molten hazard pits, 8 jump ramps, pickups, 4 ordered checkpoints, checkered `FinishLine`, `RaceTracker` lap counter, and `web-assets/kiepie-victory-splash.mp4` victory splash), NaN-basis/void-fall/sky-launch/respawn-order regressions, plus Rocket Launcher (1.5s cooldown, **instant kill on direct hit via `CombatController.take_lethal_hit()`, flat 90% health loss across the 4.5m blast — no falloff**; NARDUS launches a massive `Cigar` mesh, BIG-BEN a cash bag, Quad a finned rocket; `RocketProjectile.BLAST_DAMAGE = 90.0`), Meteor Shower (6.0s cooldown, 3D ground aiming reticle, 2.0s sky-fall delay, massive 3.5× AOE damage), `HUD/ReloadBar` & `HUD/WeaponLabel` reload status, and mobile right-analog-back weapon switching. **Known limitation (victim authority):** a direct hit is resolved by the victim's own client raycast into its local bike; the shooter's raycast hits a lagged `NetworkedBike` proxy. At long range/interpolation skew the two can disagree and the victim survives at 10 HP. An attacker-asserted lethal wire event was deliberately rejected — it would let a forged packet kill any player. The direct-hit token uses the `"<base>:v<victim>"` sub-token form so a same-shot AOE multi-kill cannot lose the lethal kill to the host's 1 s rate limiter.
+  - `verify_deathrace.gd` locks Dashboard Battle Royale (default) & Death Race mode selection, `DeathRace.tscn` 550.6 m B-spline circuit with Serpent Esses, Furnace Bend, Canyon Switchback, and Victory Carousel physical chevron turn boards, continuous mitered jersey barriers (`BarrierConcrete` + `BarrierTopRail`), curved split pit lane, 2 loops with aprons/backstops, collision walls plus containment walls, 250×210 ground (with `LoopZone` centripetal adhesion, 3 molten hazard pits, 8 jump ramps, pickups, 4 ordered checkpoints, checkered `FinishLine`, `RaceTracker` lap counter, and `web-assets/kiepie-victory-splash.mp4` victory splash), NaN-basis/void-fall/sky-launch/respawn-order regressions, plus Rocket Launcher (1.5s cooldown, **instant kill on direct hit via `CombatController.take_lethal_hit()`, flat 90% health loss across the 4.5m blast — no falloff**; NARDUS launches a massive `Cigar` mesh, BIG-BEN a cash bag, Quad a finned rocket; `RocketProjectile.BLAST_DAMAGE = 90.0`), Meteor Shower (6.0s cooldown, 3D ground aiming reticle, 2.0s sky-fall delay, massive 3.5× AOE damage), `HUD/ReloadBar` & `HUD/WeaponLabel` reload status, and mobile right D-pad DOWN weapon switching. **Known limitation (victim authority):** a direct hit is resolved by the victim's own client raycast into its local bike; the shooter's raycast hits a lagged `NetworkedBike` proxy. At long range/interpolation skew the two can disagree and the victim survives at 10 HP. An attacker-asserted lethal wire event was deliberately rejected — it would let a forged packet kill any player. The direct-hit token uses the `"<base>:v<victim>"` sub-token form so a same-shot AOE multi-kill cannot lose the lethal kill to the host's 1 s rate limiter.
 - **EVAN THE SKELETON** — fourth playable vehicle, **preference-only**: `VehicleRegistry.VEHICLE_EVAN = &"EvanSkeleton"` is selected in MainMenu and synced via the lobby row but is NOT in `VEHICLES`. Do not add him to the FNV deal pool: `(h >> 12) % N` would change the `mock-host`/`peer-N`/`user-42` fixtures locked by `verify_pogo.gd` and `verify_aston.gd`. Source `src/build_evan_skeleton.py` -> `Evan_Skeleton.blend` + `godot/assets/Evan_Skeleton.glb` + `Evan_Skeleton.stl` + `evan_spatial_manifest.json`. **Export without Draco** — this Godot 4.3 build has no `KHR_draco_mesh_compression` importer (all other vehicle GLBs are plain too). Runs **purely on foot** (no tyres or quad chassis) with anatomical flared bones, open laughing mandible, two-tone magenta/dark punk mohawk, double-cutaway hot-pink guitar, leather strap, and trailing cable. The GLB has 52 joints + 7 NLA clips (`Idle_Sway`, `Play_Strum` biomechanical running stride, `Headbang_Riff` turbo sprint, `Action_BigFinish` mid-air scissor-kick leap, `Run_NoGuitar` sprinter arm-pumping while guitar is thrown, `Action_GuitarThrow`, `Action_GuitarCatch`); glTF import nests meshes under `EvanRig/Skeleton3D`, so resolve anchors with recursive `find_child()` (already done by `KiepieBike._find_model_node()`). `EvanVisual.gd` is attached to the GLB root and drives speed-coupled running playback (including reverse backpedaling), sub-stepped landing squash/recoil springs, `expDecay` sprint lean/bank, footstep dust kicks, `on_boomerang_thrown()`/`on_boomerang_caught()` held-guitar visibility + throw/catch animation sync, and `trigger_recoil()` (heavy specials only, never hijacking primary fire). Finger phalanx cylinders are deliberately shortened 10% — coincident cap rings weld into non-manifold edges on STL round-trip. Weapons: `SoundWaveProjectile.gd` (pink sound-wave primary), `BoomerangGuitar.gd` (horizontal frisbee-spinning double-cutaway out-and-return guitar with 3-ray blade sweep, owner throw/catch sync, and early-catch cooldown refund), `DevilHandStrike.gd` (towering vertical ground-erupting 3-joint clawed demonic hand with hell-portal, pulsing glowing veins, curved obsidian fingernails with crimson cuticles, dorsal tendons, palm pads, and crushing fist yank) + `CombatAoe.apply_lethal_blast()` (instant-kill ground hand). Wire kinds stay `"primary"`/`"rocket"`/`"meteor"` so `PROTOCOL_VERSION` remains 3; only the visuals and Evan's resolver differ.
 - **LEA UNICORN** — fifth playable vehicle, **preference-only** like Evan: `VehicleRegistry.VEHICLE_LEA = &"LeaUnicorn"` is selectable in MainMenu and synced in lobby rows, but NOT in `VEHICLES` (the FNV deal pool must stay at three vehicles or every locked hash fixture changes). Source `src/build_lea_unicorn.py` → `Lea_Unicorn.blend`, `godot/assets/Lea_Unicorn.glb`, `Lea_Unicorn.stl`, `lea_spatial_manifest.json`; 52-joint winged-equine rig, 4 clips (`Idle_Breathe`, `Locomotion_Gallop`, `Action_WingSpread`, `UnicornBoom_Flight`), plain non-Draco GLB, minZ 0.000. Landmarks `HornTip`, `HornBase`, `HornMuzzle_L/R`, `Wing_L/R`, `ManeForelock`, `TailRoot`, `Eye_L/R`, `Hoof_FL/FR/RL/RR` are resolved recursively (skinned meshes nest under `LeaRig/Skeleton3D`). `LeaVisual.gd` drives speed-coupled gallop, reverse backpedal, charge wing-spread and the boom flight clip. Weapons: `HornBoltProjectile.gd` (rapid gold horn sparks), `HornBeam.gd` (0.55 s particle vortex then a 0.35 s straight plasma/laser beam with lethal direct hits via victim authority), `UnicornBoom.gd` (wing-spread + leaping flight, `CombatAoe.apply_lethal_blast()` kill zone). Wire kinds remain `primary`/`rocket`/`meteor`, so `PROTOCOL_VERSION` stays 3. `verify_lea_unicorn.gd` + `verify_lea_unicorn_weapons.gd` lock the contract.
 - Forward axis is local **+Z** (positive `engine_force` drives +Z; GLB import already flips the
@@ -301,10 +304,12 @@ godot-4.3 --headless --path godot --export-release "Web" "$PWD/web/index.html"
   GUI button callbacks gets overwritten on the next physics sync step; `Hud._on_restart()` also
   calls `CombatController.reset_state()`.
 - Touch/mobile: `TouchControls.gd` + `TouchCapture.gd` implement real two-thumb multi-touch with
-  **two runtime-created analog pads** — `AnalogSteer.gd` (left: steer, push-forward turbo,
-  pull-back brake/reverse) and `AnalogDrive.gd` (right: a resting finger holds `move_forward`,
-  push-UP holds fire, push L/R triggers a one-shot dodge with return-to-centre re-arm).
-  The old `BtnGas` and `BtnDodgeLeft/Right` ("L"/"R") buttons are GONE from both builders.
+  **two runtime-created controls** — `AnalogSteer.gd` (left: a resting finger holds `move_forward`
+  /gas, horizontal slide steers, push-forward turbo, pull-back brake/reverse) and `AnalogDrive.gd`
+  (right: a **PlayStation-style D-pad** with four labelled buttons — UP `FIRE`, DOWN `SWAP`
+  (weapon cycle), LEFT/RIGHT one-shot dodge with return-to-centre re-arm). Gas moved off the right
+  pad; the right D-pad has no gas state. The old `BtnGas` and `BtnDodgeLeft/Right` ("L"/"R") buttons
+  are GONE from both builders.
   The capture is a full-rect `MOUSE_FILTER_IGNORE` `Control` reading `_input()` (with
   `make_input_local`) so it never swallows HUD buttons on lower CanvasLayers or earlier
   siblings (`BtnTouchToggle`, `MenuBtn`, `RestartBtn`); both pads are `MOUSE_FILTER_IGNORE`
@@ -327,6 +332,18 @@ godot-4.3 --headless --path godot --export-release "Web" "$PWD/web/index.html"
 - Headless physics proof: `godot-4.3 --headless --path godot --script tools/truth_test.gd`
   (0 → 9+ m/s, wheel contact). Feature checks: `verify_features.gd`, `diag2.gd`,
   `verify_controls.gd`, `verify_dodge.gd`.
+- **Destructible obstacles**: `src/DestructibleObstacle.gd` duck-types the building contract
+  (`_intact`, `_body_size`, `take_damage()`, `smash()`) for ramps, cover blocks and kerb/jersey
+  barriers in all three scenes. It joins group `destructible` at runtime but **never** bumps the
+  building-only HUD smash counter. Arena = 20 obstacles (4 kerbs + 6 cover + 10 ramps), TestRide =
+  6 ramps, DeathRace = 8 ramps + 154 barrier segments + 3 aux walls. Barrier segments set
+  `spawn_debris = false` so one blast cannot flood the tree; the four `Containment*` walls stay
+  indestructible as the void boundary. DeathRace's merged `BarrierConcrete`/`BarrierTopRail`
+  meshes are siblings of the physics bodies and are left visible when a segment smashes —
+  do not reparent them (the gate asserts their paths).
+- Mobile frame cap: `Settings.MOBILE_MAX_FPS = 50` (down from 60) applied by
+  `apply_mobile_fps_cap()` inside `_apply_resolution_scale()` for `_is_mobile_web()` only; the
+  gate calls the public seam directly because headless is never "mobile web".
 - Buildings self-register in group `destructible` and call `HUD.register_smash()` directly
   (group lookup, `../HUD` fallback). Runtime `signal.connect()` in a builder is **not** persisted
   into `.tscn`. Emit `smashed` and update the HUD **before** spawning debris.

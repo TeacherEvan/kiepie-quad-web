@@ -1,9 +1,10 @@
 extends SceneTree
 # Headless gate for the two-pad touch overlay (Task 5).
-# Locks: TouchHUD with both runtime analog pads (AnalogSteer left, AnalogDrive
-# right), no legacy GAS / L-R dodge buttons, >=44px non-overlapping FOCUS_NONE
-# pads, right-pad gas-on-touch / UP-to-fire / L-R-to-dodge, left-pad steering,
-# the TOUCH toggle, keyboard-press survival, and focus-out / exit-tree release.
+# Locks: TouchHUD with both runtime pads (AnalogSteer left analog driving pad,
+# AnalogDrive right PlayStation D-pad), no legacy GAS / L-R dodge buttons,
+# >=44px non-overlapping FOCUS_NONE pads, left-pad gas-on-touch / steering /
+# turbo / reverse, right D-pad UP-to-fire / L-R-to-dodge / DOWN-to-swap, the
+# TOUCH toggle, keyboard-press survival, and focus-out / exit-tree release.
 # Exits 1 on any failure.
 
 var _failures := 0
@@ -104,14 +105,16 @@ func _initialize() -> void:
 	if left != null and right != null:
 		_check(not left.get_global_rect().intersects(right.get_global_rect()),
 				"AnalogSteer and AnalogDrive do not overlap")
+	_check(right == null or right.get("gas_active") == null,
+			"right D-pad no longer owns gas state")
 
-	# ---- right pad: touching holds GAS; releasing drops it
-	_touch(0, _drive_at(layer, 0.0, 0.0), true)
+	# ---- left pad: touching holds GAS; releasing drops it
+	_touch(0, _steer_at(layer, 0.0, 0.0), true)
 	await process_frame
-	_check(Input.is_action_pressed("move_forward"), "right-pad touch holds move_forward (gas)")
-	_touch(0, _drive_at(layer, 0.0, 0.0), false)
+	_check(Input.is_action_pressed("move_forward"), "left-pad touch holds move_forward (gas)")
+	_touch(0, _steer_at(layer, 0.0, 0.0), false)
 	await process_frame
-	_check(not Input.is_action_pressed("move_forward"), "right-pad release drops gas")
+	_check(not Input.is_action_pressed("move_forward"), "left-pad release drops gas")
 
 	# ---- right pad: UP holds manual fire (no auto-fire), DOWN does not fire
 	_touch(1, _drive_at(layer, 0.0, 0.0), true)
@@ -120,7 +123,8 @@ func _initialize() -> void:
 	_drag(1, _drive_at(layer, 0.0, 1.0))
 	await process_frame
 	_check(_fire_held(layer), "right-pad UP holds manual fire")
-	_check(Input.is_action_pressed("move_forward"), "pushing UP keeps gas held")
+	_check(not Input.is_action_pressed("move_forward"),
+			"right-pad UP does not hold gas (left pad owns throttle)")
 	_drag(1, _drive_at(layer, 0.0, 0.0))
 	await process_frame
 	_check(not _fire_held(layer), "right-pad centre releases fire")
@@ -158,6 +162,26 @@ func _initialize() -> void:
 	await process_frame
 	_check(not Input.is_action_pressed("steer_left"), "left-pad release centres steering")
 
+	# ---- left pad: UP turbo / DOWN reverse alongside the gas hold
+	_touch(7, _steer_at(layer, 0.0, 1.0), true)
+	await process_frame
+	_check(Input.is_action_pressed("turbo"), "left-pad UP holds turbo")
+	_check(Input.is_action_pressed("move_forward"), "left-pad UP also holds gas")
+	_drag(7, _steer_at(layer, 0.0, -1.0))
+	await process_frame
+	_check(Input.is_action_pressed("move_back"), "left-pad DOWN holds reverse")
+	_check(not Input.is_action_pressed("turbo"), "left-pad DOWN releases turbo")
+	_check(not Input.is_action_pressed("move_forward"),
+			"left-pad DOWN drops gas so the throttle axis is not cancelled")
+	_check(Input.get_axis("move_back", "move_forward") <= -0.9,
+			"left-pad DOWN yields negative throttle axis (got %.2f)" % Input.get_axis("move_back", "move_forward"))
+	_drag(7, _steer_at(layer, 0.0, 0.0))
+	await process_frame
+	_check(Input.is_action_pressed("move_forward"), "returning to centre re-arms gas")
+	_touch(7, _steer_at(layer, 0.0, 0.0), false)
+	await process_frame
+	_check(not Input.is_action_pressed("move_back"), "left-pad release drops reverse")
+
 	# ---- a keyboard-held action must never be wiped by the overlay
 	Input.action_press("steer_left")
 	for i in range(3):
@@ -168,8 +192,10 @@ func _initialize() -> void:
 	# ---- TOUCH toggle hides both pads and releases every held action
 	var toggle: Button = btns_toggle(layer)
 	if toggle:
-		_touch(4, _drive_at(layer, 0.0, 1.0), true)
+		_touch(10, _steer_at(layer, 0.0, 0.0), true)
+		_touch(11, _drive_at(layer, 0.0, 1.0), true)
 		await process_frame
+		_check(Input.is_action_pressed("move_forward"), "gas held before hide")
 		_check(_fire_held(layer), "fire held before hide")
 		toggle.pressed.emit()
 		await process_frame
@@ -183,7 +209,8 @@ func _initialize() -> void:
 		_check(toggle.text == "TOUCH: ON", "toggle label reads TOUCH: ON")
 
 	# ---- focus-out releases this layer's held actions
-	_touch(5, _drive_at(layer, 0.0, 1.0), true)
+	_touch(12, _steer_at(layer, 0.0, 0.0), true)
+	_touch(13, _drive_at(layer, 0.0, 1.0), true)
 	await process_frame
 	layer._notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)
 	_check(not Input.is_action_pressed("move_forward"), "focus-out releases gas")

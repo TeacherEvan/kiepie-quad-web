@@ -1,8 +1,9 @@
 extends SceneTree
-## Offline gate for two-thumb driving with the new dual analog pads: raw
-## InputEventScreenTouch injection proves each finger owns its action, left-pad
-## steering/turbo/reverse still work, right-pad gas/fire/dodge work, refcounted
-## holds don't leak, and HUD buttons remain clickable.
+## Offline gate for two-thumb driving with the left analog driving pad and the
+## right PlayStation D-pad: raw InputEventScreenTouch injection proves each
+## finger owns its action, left-pad gas/steering/turbo/reverse still work,
+## right-pad fire/dodge/weapon-switch work, refcounted holds don't leak, and HUD
+## buttons remain clickable.
 ## TestRide.tscn must NOT be rebuilt — this reads the checked-in scene.
 
 var _failures := 0
@@ -105,22 +106,28 @@ func _run() -> void:
 			"raw pointer capture layer built with MOUSE_FILTER_IGNORE")
 	var right := layer.get_node_or_null("AnalogDrive") as Control
 	_check(right != null and right.mouse_filter == Control.MOUSE_FILTER_IGNORE,
-			"right analog pad does not ride the emulated mouse pointer")
+			"right D-pad does not ride the emulated mouse pointer")
+	var left_pad := layer.get_node_or_null("AnalogSteer") as Control
 
-	# ---- one finger on GAS (right pad) + another steering left pad at the same time
-	_touch(0, _drive(layer, 0.0, 0.0), true)
+	# ---- two fingers on the left driving pad: gas + steering at the same time
+	_touch(0, _steer(layer, 0.0, 0.0), true)
 	_touch(1, _steer(layer, 1.0, 0.0), true)
 	await process_frame
 	_check(Input.is_action_pressed("move_forward"), "finger 0 holds gas")
 	_check(Input.is_action_pressed("steer_right"), "finger 1 steers right")
 	_check(Input.get_action_strength("steer_right") > 0.5, "analog strength flows to get_axis")
-	_touch(0, _drive(layer, 0.0, 0.0), false)
+	_check(left_pad != null and bool(left_pad.get("gas_active")),
+			"AnalogSteer view reflects gas_active=true")
+	_touch(0, _steer(layer, 0.0, 0.0), false)
 	await process_frame
-	_check(not Input.is_action_pressed("move_forward"), "finger 0 release only drops gas")
+	_check(Input.is_action_pressed("move_forward"), "finger 0 release keeps gas while finger 1 rests")
 	_check(Input.is_action_pressed("steer_right"), "finger 1 still steering right")
 	_touch(1, _steer(layer, 1.0, 0.0), false)
 	await process_frame
+	_check(not Input.is_action_pressed("move_forward"), "last left-pad finger release drops gas")
 	_check(not Input.is_action_pressed("steer_right"), "finger 1 release drops steer_right")
+	_check(left_pad != null and not bool(left_pad.get("gas_active")),
+			"AnalogSteer view reflects gas_active=false")
 
 	# ---- left pad: half-left, deadzone, sweep left->right
 	_touch(2, _steer(layer, -0.5, 0.0), true)
@@ -167,7 +174,8 @@ func _run() -> void:
 	_drag(2, _steer(layer, 0.0, -0.90))
 	await process_frame
 	_check(Input.is_action_pressed("move_back"), "pulling left pad back engages move_back (brake/reverse)")
-	_check(right != null and bool(right.get("gas_active")) == false, "right pad gas not latched by left pad")
+	_check(right == null or right.get("gas_active") == null,
+			"right D-pad no longer owns gas state")
 	_check(pad != null and bool(pad.get("reverse_active")), "AnalogSteer view reflects reverse_active=true")
 	_drag(2, _steer(layer, 0.0, 0.0))
 	await process_frame
@@ -230,23 +238,23 @@ func _run() -> void:
 			for _f in range(2):
 				await process_frame
 
-	# ---- two fingers on the right pad: gas is refcounted; one lift keeps hold
-	_touch(0, _drive(layer, 0.0, 0.0), true)
-	_touch(1, _drive(layer, 0.0, 0.0), true)
+	# ---- two fingers on the left pad: gas is refcounted; one lift keeps hold
+	_touch(0, _steer(layer, 0.0, 0.0), true)
+	_touch(1, _steer(layer, 0.0, 0.0), true)
 	await process_frame
-	_touch(0, _drive(layer, 0.0, 0.0), false)
+	_touch(0, _steer(layer, 0.0, 0.0), false)
 	await process_frame
-	_check(Input.is_action_pressed("move_forward"), "second finger keeps GAS held")
-	_touch(1, _drive(layer, 0.0, 0.0), false)
+	_check(Input.is_action_pressed("move_forward"), "second left-pad finger keeps GAS held")
+	_touch(1, _steer(layer, 0.0, 0.0), false)
 	await process_frame
-	_check(not Input.is_action_pressed("move_forward"), "both fingers lifted drops GAS")
+	_check(not Input.is_action_pressed("move_forward"), "both left-pad fingers lifted drops GAS")
 
 	# ---- paired emulated mouse must not double-trigger dodge or leak gas
-	_touch(0, _drive(layer, -1.0, 0.0), true)
-	_mouse(_drive(layer, -1.0, 0.0), true)
+	_touch(0, _steer(layer, 0.0, 0.0), true)
+	_mouse(_steer(layer, 0.0, 0.0), true)
 	await process_frame
-	_touch(0, _drive(layer, -1.0, 0.0), false)
-	_mouse(_drive(layer, -1.0, 0.0), false)
+	_touch(0, _steer(layer, 0.0, 0.0), false)
+	_mouse(_steer(layer, 0.0, 0.0), false)
 	await process_frame
 	_check(not Input.is_action_pressed("dodge_left"), "dodge released after touch+emulated pair")
 	_check(not Input.is_action_pressed("move_forward"), "gas released after touch+emulated pair")
@@ -256,31 +264,36 @@ func _run() -> void:
 	_touch(1, _steer(layer, 1.0, 0.0), false)
 	await process_frame
 
-	# ---- desktop mouse drives the right pad with no touch at all
+	# ---- desktop mouse drives each pad with no touch at all (one pointer at a time)
+	_mouse(_steer(layer, 0.0, 0.0), true)
+	await process_frame
+	_check(Input.is_action_pressed("move_forward"), "desktop mouse holds GAS on left pad")
+	_mouse(_steer(layer, 0.0, 0.0), false)
+	await process_frame
+	_check(not Input.is_action_pressed("move_forward"), "desktop mouse release drops GAS")
 	_mouse(_drive(layer, 0.0, 0.0), true)
 	await process_frame
-	_check(Input.is_action_pressed("move_forward"), "desktop mouse holds GAS on right pad")
 	_mouse_move(_drive(layer, 0.0, 1.0))
 	await process_frame
-	_check(_fire_held(layer), "desktop mouse push-up holds fire")
+	_check(_fire_held(layer), "desktop mouse push-up on right D-pad holds fire")
+	_check(not Input.is_action_pressed("move_forward"), "right D-pad mouse never holds gas")
 	_mouse(_drive(layer, 0.0, 1.0), false)
 	await process_frame
-	_check(not Input.is_action_pressed("move_forward") and not _fire_held(layer),
-			"desktop mouse release drops GAS and fire")
+	_check(not _fire_held(layer), "desktop mouse release drops fire")
 
 	# ---- canceled touch releases a held finger
-	_touch(5, _drive(layer, 0.0, 0.0), true)
-	_mouse(_drive(layer, 0.0, 0.0), true)
-	_touch(6, _steer(layer, 1.0, 0.0), true)
-	_mouse(_steer(layer, 1.0, 0.0), true)
+	_touch(5, _steer(layer, 0.0, 0.0), true)
+	_mouse(_steer(layer, 0.0, 0.0), true)
+	_touch(6, _drive(layer, 1.0, 0.0), true)
+	_mouse(_drive(layer, 1.0, 0.0), true)
 	await process_frame
 	_check(Input.is_action_pressed("move_forward"), "cancel test: gas held before cancel")
-	_cancel(5, _drive(layer, 0.0, 0.0))
+	_cancel(5, _steer(layer, 0.0, 0.0))
 	await process_frame
 	_check(not Input.is_action_pressed("move_forward"), "canceled gas finger releases gas")
-	_check(Input.is_action_pressed("steer_right"), "canceled other finger unaffected")
-	_touch(6, _steer(layer, 1.0, 0.0), false)
-	_mouse(_steer(layer, 1.0, 0.0), false)
+	_check(Input.is_action_pressed("dodge_right"), "canceled other finger unaffected")
+	_touch(6, _drive(layer, 1.0, 0.0), false)
+	_mouse(_drive(layer, 1.0, 0.0), false)
 	await process_frame
 	# cancel on the right pad while firing
 	_touch(7, _drive(layer, 0.0, 1.0), true)
@@ -305,8 +318,8 @@ func _run() -> void:
 	_touch(8, _drive(layer, 1.0, 0.0), false)
 	await process_frame
 
-	# ---- multi-finger simultaneous: gas + fire (right pad) + steer/turbo (left pad)
-	_touch(9, _drive(layer, 0.0, 0.0), true)   # gas owner
+	# ---- multi-finger simultaneous: gas + steer/turbo (left pad) + fire (right D-pad)
+	_touch(9, _steer(layer, 0.0, 0.0), true)   # gas owner on left
 	_touch(10, _drive(layer, 0.0, 1.0), true)  # newest right-pad finger owns fire
 	_touch(11, _steer(layer, 1.0, 0.90), true)
 	await process_frame
@@ -314,7 +327,7 @@ func _run() -> void:
 			and Input.is_action_pressed("steer_right") and Input.is_action_pressed("turbo"),
 			"simultaneous gas + fire + analog steer/turbo all held")
 	for i in [9, 10, 11]:
-		var spots := {9: func() -> Vector2: return _drive(layer, 0.0, 0.0),
+		var spots := {9: func() -> Vector2: return _steer(layer, 0.0, 0.0),
 					10: func() -> Vector2: return _drive(layer, 0.0, 1.0),
 					11: func() -> Vector2: return _steer(layer, 1.0, 0.90)}
 		_touch(i, spots[i].call(), false)
@@ -340,7 +353,7 @@ func _run() -> void:
 	await process_frame
 
 	# ---- OS interruption drops everything this layer holds
-	_touch(0, _drive(layer, 0.0, 0.0), true)
+	_touch(0, _steer(layer, 0.0, 0.0), true)
 	_touch(1, _steer(layer, 1.0, 0.0), true)
 	layer._notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)
 	await process_frame

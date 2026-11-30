@@ -11,6 +11,7 @@ const COMBAT := "res://src/game/CombatController.gd"
 const FOLLOW_CAM := "res://src/FollowCam.gd"
 const ARENA_NET := "res://src/game/ArenaNet.gd"
 const BUILDING := "res://src/DestructibleBuilding.gd"
+const OBSTACLE := "res://src/DestructibleObstacle.gd"
 const PICKUP := "res://src/game/Pickup.gd"
 const FUEL_DRUM := "res://src/game/FuelDrum.gd"
 const AMBIENT := "res://src/game/AmbientVfx.gd"
@@ -641,6 +642,8 @@ func _kerb_stripe() -> ImageTexture:
 func _add_wall(parent: Node, wall_name: String, pos: Vector3, size: Vector3) -> void:
 	var body := StaticBody3D.new()
 	body.name = wall_name
+	body.set_script(load(OBSTACLE))
+	body.set("obstacle_name", wall_name)
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = size
@@ -666,6 +669,8 @@ func _add_wall(parent: Node, wall_name: String, pos: Vector3, size: Vector3) -> 
 func _add_cover(root: Node, cover_name: String, pos: Vector3, size: Vector3) -> void:
 	var body := StaticBody3D.new()
 	body.name = cover_name
+	body.set_script(load(OBSTACLE))
+	body.set("obstacle_name", cover_name)
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = size
@@ -696,6 +701,8 @@ func _add_ramp(root: Node, ramp_name: String, pos: Vector3, rot_deg: Vector3) ->
 
 	var ramp := StaticBody3D.new()
 	ramp.name = ramp_name
+	ramp.set_script(load(OBSTACLE))
+	ramp.set("obstacle_name", ramp_name)
 
 	var plank_shape := BoxShape3D.new()
 	plank_shape.size = Vector3(2.7, 0.16, 3.5)

@@ -152,7 +152,7 @@ func _run() -> void:
 	_check(reload_bar != null and weapon_lbl != null, "HUD has ReloadBar and WeaponLabel for reloading status")
 
 	if cannons != null and touch_hud != null and bike != null:
-		# Mobile right-analog-back (DOWN) cycles weapons: primary -> rocket -> meteor -> primary
+		# Mobile right D-pad DOWN (SWAP) cycles weapons: primary -> rocket -> meteor -> primary
 		var pad := touch_hud.get_node_or_null("AnalogDrive") as Control
 		var toggle := touch_hud.get_node_or_null("BtnTouchToggle") as Button
 		if toggle != null and not bool(touch_hud.call("is_overlay_active")):
@@ -169,7 +169,7 @@ func _run() -> void:
 			touch_hud.call("_on_pointer_move", 0, down_pos)
 			await process_frame
 			_check(str(cannons.get("current_weapon")) == "rocket",
-					"Pushing right analog back switches weapon to Rocket Launcher")
+					"Right D-pad DOWN (SWAP) switches weapon to Rocket Launcher")
 			touch_hud.call("_on_pointer_move", 0, centre)
 			await process_frame
 			touch_hud.call("_on_pointer_up", 0, centre)
@@ -803,6 +803,32 @@ func _run() -> void:
 			and dr.get_node_or_null("CircuitTrack/ChevronSerpent") != null
 			and dr.get_node_or_null("CircuitTrack/ChevronSwitchback") != null,
 			"Upgraded DeathRace has perimeter containment walls and physical S-chicane chevron boards")
+
+	# Destructible obstacles: 8 ramps + 154 jersey-barrier segments + 3 aux walls.
+	# Containment walls stay indestructible so a smash cannot open a void exit.
+	var obstacles := dr.get_tree().get_nodes_in_group("destructible").filter(func(n: Node) -> bool:
+		var s: Script = n.get_script() if n is Node else null
+		return s != null and str(s.resource_path).ends_with("DestructibleObstacle.gd"))
+	_check(obstacles.size() >= 165,
+			"DeathRace has %d destructible ramps/barriers/walls (>= 165)" % obstacles.size())
+	var ramp_obstacles := obstacles.filter(func(n: Node) -> bool: return str(n.name).begins_with("Ramp"))
+	_check(ramp_obstacles.size() == 8,
+			"all 8 DeathRace ramps are destructible (got %d)" % ramp_obstacles.size())
+	var barrier_probe: Node = dr.get_node_or_null("Walls/TrackWall_Out_0")
+	_check(barrier_probe != null and barrier_probe.is_in_group("destructible")
+			and bool(barrier_probe.get("spawn_debris")) == false
+			and bool(barrier_probe.get("enable_smash_trigger")) == false,
+			"jersey barrier segments are smashable with no per-segment debris or monitor Area3D")
+	var trigger_count := 0
+	for obstacle in obstacles:
+		if (obstacle as Node).get_node_or_null("SmashTrigger") != null:
+			trigger_count += 1
+	_check(trigger_count <= 11,
+			"only ramps and aux walls create smash triggers (got %d, expect 11)" % trigger_count)
+	for containment_name in ["ContainmentN", "ContainmentS", "ContainmentE", "ContainmentW"]:
+		var cw := dr.get_node_or_null("Walls/%s" % containment_name)
+		_check(cw != null and not cw.is_in_group("destructible"),
+				"%s remains indestructible (void boundary)" % containment_name)
 
 	# [P2-C2] HazardPit preserves overshoot across uneven delta ticks; [P2-C3] RaceTracker has RPC timeout/gen guard.
 	var hp_script := load("res://src/game/HazardPit.gd") as GDScript

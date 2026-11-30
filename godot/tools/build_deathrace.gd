@@ -20,6 +20,7 @@ const RACE_TRACKER := "res://src/game/RaceTracker.gd"
 const LOOP_ZONE := "res://src/game/LoopZone.gd"
 const HAZARD_PIT := "res://src/game/HazardPit.gd"
 const BUILDING := "res://src/DestructibleBuilding.gd"
+const OBSTACLE := "res://src/DestructibleObstacle.gd"
 const PICKUP := "res://src/game/Pickup.gd"
 const FUEL_DRUM := "res://src/game/FuelDrum.gd"
 const AMBIENT := "res://src/game/AmbientVfx.gd"
@@ -990,6 +991,12 @@ func _build_circuit(root: Node, pts: Array[Vector2]) -> void:
 				continue
 			var sb := StaticBody3D.new()
 			sb.name = "TrackWall_%s_%d" % ["Out" if side < 0.0 else "In", i]
+			# 154 segments share two merged barrier meshes. Smashing one segment
+			# disables its collider only; no per-segment debris or mesh hiding.
+			sb.set_script(load(OBSTACLE))
+			sb.set("obstacle_name", sb.name)
+			sb.set("spawn_debris", false)
+			sb.set("enable_smash_trigger", false)
 			sb.physics_material_override = wall_phys
 			sb.position = Vector3(mid.x, 0.85, mid.y)
 			sb.rotation.y = -atan2(seg.y, seg.x)
@@ -1023,6 +1030,8 @@ func _build_circuit(root: Node, pts: Array[Vector2]) -> void:
 	for aw in aux_walls:
 		var sb := StaticBody3D.new()
 		sb.name = str(aw[0])
+		sb.set_script(load(OBSTACLE))
+		sb.set("obstacle_name", sb.name)
 		sb.physics_material_override = wall_phys
 		sb.position = aw[1]
 		var col := CollisionShape3D.new()
@@ -1040,7 +1049,8 @@ func _build_circuit(root: Node, pts: Array[Vector2]) -> void:
 	_add_attenuator(walls, Vector3(-16.0, 0.0, 51.8), atten_mat)
 	_add_attenuator(walls, Vector3(16.0, 0.0, 51.8), atten_mat)
 
-	# Tall collision-only perimeter containment walls so no jump/dodge can exit into the void
+	# Tall collision-only perimeter containment walls so no jump/dodge can exit
+	# into the void. Deliberately NOT smashable — they are a safety boundary.
 	var contain_specs := [
 		["ContainmentN", Vector3(0.0, 14.0, -98.0), Vector3(244.0, 28.0, 2.0)],
 		["ContainmentS", Vector3(0.0, 14.0, 98.0), Vector3(244.0, 28.0, 2.0)],
@@ -1356,6 +1366,8 @@ func _add_ramp(root: Node, ramp_name: String, pos: Vector3, rot_deg: Vector3,
 
 	var ramp := StaticBody3D.new()
 	ramp.name = ramp_name
+	ramp.set_script(load(OBSTACLE))
+	ramp.set("obstacle_name", ramp_name)
 
 	var plank_shape := BoxShape3D.new()
 	plank_shape.size = Vector3(width, 0.16, 3.5)

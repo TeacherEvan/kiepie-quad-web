@@ -8,11 +8,13 @@ extends CanvasLayer
 ## InputEventScreenTouch.index, so both pads work at the same time. Both pads
 ## are MOUSE_FILTER_IGNORE views (see AnalogSteer.gd / AnalogDrive.gd).
 ##
-## LEFT pad (AnalogSteer): horizontal steering, push up = turbo, pull back =
-## brake/reverse. RIGHT pad (AnalogDrive): a resting finger holds gas, push up
-## holds fire (manual only — no auto-fire), push left/right triggers the dodge
-## cartwheel. CombatController reads is_fire_held() instead of the "fire"
-## InputAction because touch-to-mouse emulation is bound to MOUSE_BUTTON_LEFT.
+## LEFT pad (AnalogSteer) is the single DRIVING pad: a resting finger holds gas
+## (same rule the right pad used to own), horizontal sliding steers, push up =
+## turbo, pull back = brake/reverse. RIGHT pad (AnalogDrive) is a PlayStation
+## style D-pad: UP holds fire, DOWN cycles the weapon, LEFT/RIGHT trigger the
+## dodge cartwheel. CombatController reads is_fire_held() instead of the
+## "fire" InputAction because touch-to-mouse emulation is bound to
+## MOUSE_BUTTON_LEFT.
 
 const CAPTURE := "res://src/TouchCapture.gd"
 const ANALOG := "res://src/AnalogSteer.gd"
@@ -46,11 +48,11 @@ var _analog_mouse_latest := -1  # emulated/desktop mouse on left pad
 var _analog_side := 0  # -1 = steer_left held by pad, +1 = steer_right, 0 = none
 var _analog_turbo := false  # true while left pad forward deflection holds "turbo"
 var _analog_reverse := false  # true while left pad back deflection holds "move_back"
+var _analog_gas := false  # true while any finger rests on the left pad (move_forward)
 var _analog_pad: Control = null
 var _drive: Dictionary = {}  # pointer index -> Vector2(right pad: x dodge, y fire)
 var _drive_latest := -1  # newest real touch on right pad
 var _drive_mouse_latest := -1  # emulated/desktop mouse on right pad
-var _drive_gas := false
 var _drive_fire := false
 var _drive_weapon_switch := false
 var _weapon_switch_count := 0
@@ -76,7 +78,7 @@ func _ready() -> void:
 	_touch_toggle = get_node_or_null("BtnTouchToggle") as Button
 	if _touch_toggle:
 		_touch_toggle.pressed.connect(_on_toggle)
-	# Left pad: steering + turbo/reverse.
+	# Left pad: gas on touch + steering + turbo/reverse.
 	_analog_pad = Control.new()
 	_analog_pad.name = "AnalogSteer"
 	_analog_pad.set_script(load(ANALOG))
@@ -89,8 +91,9 @@ func _ready() -> void:
 	_analog_pad.offset_top = -174.0
 	_analog_pad.offset_bottom = -64.0  # above the Web shell hint strip
 	add_child(_analog_pad)
-	# Right pad: gas by touch, fire up, dodge left/right. Replaces BtnGas and
-	# the L/R dodge buttons; created at runtime like the steering pad.
+	# Right pad: PlayStation style D-pad — fire up, weapon swap down, dodge
+	# left/right. Gas now lives on the left pad. Created at runtime like the
+	# steering pad.
 	_drive_pad = Control.new()
 	_drive_pad.name = "AnalogDrive"
 	_drive_pad.set_script(load(DRIVE))
@@ -277,9 +280,9 @@ static func _curve(t: float) -> float:
 	return signf(t) * a * a * (3.0 - 2.0 * a)
 
 func _process(_delta: float) -> void:
-	if not _analog.is_empty() or _analog_side != 0 or _analog_turbo or _analog_reverse:
+	if not _analog.is_empty() or _analog_side != 0 or _analog_turbo or _analog_reverse or _analog_gas:
 		_sync_analog()
-	if not _drive.is_empty() or _drive_gas or _drive_fire or _drive_weapon_switch or _drive_dodge != 0:
+	if not _drive.is_empty() or _drive_fire or _drive_weapon_switch or _drive_dodge != 0:
 		_sync_drive()
 
 func _sync_analog() -> void:
@@ -334,15 +337,27 @@ func _sync_analog() -> void:
 		var threshold := REVERSE_RELEASE if _analog_reverse else REVERSE_ENGAGE
 		want_reverse = -best_backward >= threshold
 	_set_analog_reverse(want_reverse)
+	# Gas: a finger resting on the driving pad holds move_forward — EXCEPT while
+	# the reverse/brake gesture is engaged. Both feed the single throttle axis in
+	# KiepieBike (move_back - move_forward); holding both cancels to zero and makes
+	# touch reverse silently unreachable. Reverse hysteresis re-arms gas as soon
+	# as the finger comes back above REVERSE_RELEASE.
+	var want_gas := not _analog.is_empty() and not want_reverse
+	if want_gas != _analog_gas:
+		_analog_gas = want_gas
+		if want_gas:
+			_hold("move_forward")
+		else:
+			_drop("move_forward")
 	var display_turbo := maxf(0.0, best_forward) if not sources.is_empty() else 0.0
 	var display_reverse := maxf(0.0, -best_backward) if not sources.is_empty() else 0.0
-	_update_pad_knob(steer, display_turbo, _analog_turbo, display_reverse, _analog_reverse)
+	_update_pad_knob(steer, display_turbo, _analog_turbo, display_reverse, _analog_reverse, want_gas)
 
 
 func _sync_drive() -> void:
-	# Right pad: a resting finger is GAS; UP is manual FIRE; horizontal
-	# deflection pulses a dodge cartwheel. The newest pad pointer owns the
-	# deflection so a paired emulated mouse can't double-trigger the edge.
+	# Right D-pad: UP is manual FIRE, DOWN cycles the weapon, LEFT/RIGHT pulse
+	# a dodge cartwheel. Gas lives on the left pad now. The newest pad pointer
+	# owns the deflection so a paired emulated mouse can't double-trigger an edge.
 	var sources: Array = []
 	var primary := _primary(_drive, _drive_latest, _drive_mouse_latest)
 	if primary >= 0:
@@ -363,15 +378,6 @@ func _sync_drive() -> void:
 			best_up = v.y
 		if v.y < best_down:
 			best_down = v.y
-
-	# Gas: any finger (or paired emulated mouse hold) resting on the pad.
-	var want_gas := not _drive.is_empty()
-	if want_gas != _drive_gas:
-		_drive_gas = want_gas
-		if want_gas:
-			_hold("move_forward")
-		else:
-			_drop("move_forward")
 
 	# Fire: held UP with hysteresis, exposed via is_fire_held() (never the
 	# "fire" InputAction — emulated MOUSE_BUTTON_LEFT would free-fire).
@@ -418,12 +424,12 @@ func _sync_drive() -> void:
 		_drive_dodge = dodge_dir
 
 	_update_drive_pad(target, maxf(0.0, best_up) if not sources.is_empty() else 0.0,
-			_drive_fire, dodge_dir == -1, dodge_dir == 1, want_gas,
+			_drive_fire, dodge_dir == -1, dodge_dir == 1,
 			maxf(0.0, -best_down) if not sources.is_empty() else 0.0, _drive_weapon_switch)
 
 
 func _update_drive_pad(steer: float, fire_val: float, fire_on: bool,
-		left_on: bool, right_on: bool, gas_on: bool,
+		left_on: bool, right_on: bool,
 		swap_val: float = 0.0, swap_on: bool = false) -> void:
 	if _drive_pad == null:
 		return
@@ -448,9 +454,6 @@ func _update_drive_pad(steer: float, fire_val: float, fire_on: bool,
 		changed = true
 	if bool(_drive_pad.get("dodge_right_active")) != right_on:
 		_drive_pad.set("dodge_right_active", right_on)
-		changed = true
-	if bool(_drive_pad.get("gas_active")) != gas_on:
-		_drive_pad.set("gas_active", gas_on)
 		changed = true
 	if changed:
 		_drive_pad.queue_redraw()
@@ -482,7 +485,7 @@ func _release_analog_side() -> void:
 	_analog_side = 0
 
 func _update_pad_knob(steer: float, turbo_val: float = 0.0, turbo_on: bool = false,
-		rev_val: float = 0.0, rev_on: bool = false) -> void:
+		rev_val: float = 0.0, rev_on: bool = false, gas_on: bool = false) -> void:
 	if _analog_pad == null:
 		return
 	var changed := false
@@ -501,6 +504,9 @@ func _update_pad_knob(steer: float, turbo_val: float = 0.0, turbo_on: bool = fal
 	if bool(_analog_pad.get("reverse_active")) != rev_on:
 		_analog_pad.set("reverse_active", rev_on)
 		changed = true
+	if bool(_analog_pad.get("gas_active")) != gas_on:
+		_analog_pad.set("gas_active", gas_on)
+		changed = true
 	if changed:
 		_analog_pad.queue_redraw()
 
@@ -518,8 +524,8 @@ func _apply_visibility() -> void:
 	if not show_drive:
 		_release_all()
 		_release_analog_side()
-		_update_pad_knob(0.0, 0.0, false, 0.0, false)
-		_update_drive_pad(0.0, 0.0, false, false, false, false)
+		_update_pad_knob(0.0, 0.0, false, 0.0, false, false)
+		_update_drive_pad(0.0, 0.0, false, false, false)
 
 func _on_toggle() -> void:
 	Sfx.play_ui("ui_click")
@@ -535,8 +541,8 @@ func _sync_toggle_text() -> void:
 
 func _release_all() -> void:
 	# Only actions THIS layer holds are released - keyboard/test presses are
-	# never wiped. Iterate _counts so analog-held turbo/reverse, right-pad gas
-	# and dodge all release even though no Buttons remain.
+	# never wiped. Iterate _counts so left-pad gas/turbo/reverse and right-pad
+	# dodge all release even though no Buttons remain.
 	for action in _counts.keys().duplicate():
 		var count := int(_counts.get(action, 0))
 		for i in range(count):
@@ -545,7 +551,7 @@ func _release_all() -> void:
 	_drive.clear()
 	_analog_turbo = false
 	_analog_reverse = false
-	_drive_gas = false
+	_analog_gas = false
 	_drive_fire = false
 	_drive_weapon_switch = false
 	_drive_dodge = 0
@@ -561,8 +567,8 @@ func _notification(what: int) -> void:
 	if what == Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		_release_all()
 		_release_analog_side()
-		_update_pad_knob(0.0, 0.0, false, 0.0, false)
-		_update_drive_pad(0.0, 0.0, false, false, false, false)
+		_update_pad_knob(0.0, 0.0, false, 0.0, false, false)
+		_update_drive_pad(0.0, 0.0, false, false, false)
 
 func _exit_tree() -> void:
 	if get_viewport() != null and get_viewport().size_changed.is_connected(_relayout):

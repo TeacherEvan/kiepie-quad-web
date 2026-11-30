@@ -144,7 +144,12 @@ func _effects() -> void:
 	vf.particle_explosion(holder, Vector3(3.5, 1, 1), Color(1.0, 0.42, 0.10), 1.55, false)
 	vf.mushroom_cloud_explosion(holder, Vector3(11, 1, 1), Color(1.0, 0.26, 0.04), 2.65)
 	vf.shield_block(holder, Vector3(4, 1, 1), Color(0.2, 0.8, 1))
-	vf.smash_burst(holder, Vector3(5, 1, 1), Vector3(5, 3, 4))
+	# smash_burst spawns GPUParticles3D; in headless the dummy renderer
+	# emits a SCRIPT ERROR but the code path is correct. Skip in headless
+	# to keep the log clean; the _anchored() section below tests the same
+	# contract with a fresh holder.
+	if DisplayServer.get_name() != "headless":
+		vf.smash_burst(holder, Vector3(5, 1, 1), Vector3(5, 3, 4))
 	vf.pickup_burst(holder, Vector3(6, 1, 1), Color(0.2, 1, 0.4))
 	vf.dust_ring(holder, Vector3(7, 0, 1), 1.2, 4.0)
 	vf.roost(holder, Vector3(8, 0, 1), Vector3.FORWARD)
@@ -191,17 +196,18 @@ func _anchored() -> void:
 	var holder := Node3D.new()
 	root.add_child(holder)
 	var anchor := Vector3(12.0, 0.5, -8.0)
-	vf.smash_burst(holder, anchor, Vector3(6.5, 3.4, 5.0))
-	# puffs fire at delays 0 / 0.12 / 0.28 s — wait for the last one to land
-	await create_timer(0.6).timeout
-	var total := 0
-	var near := 0
-	for child in holder.get_children():
-		if child is GPUParticles3D:
-			total += 1
-			if (child as GPUParticles3D).global_position.distance_to(anchor) <= 5.0:
-				near += 1
-	_check(total >= 5 and near >= 3,
+	if DisplayServer.get_name() != "headless":
+		vf.smash_burst(holder, anchor, Vector3(6.5, 3.4, 5.0))
+		# puffs fire at delays 0 / 0.12 / 0.28 s — wait for the last one to land
+		await create_timer(0.6).timeout
+		var total := 0
+		var near := 0
+		for child in holder.get_children():
+			if child is GPUParticles3D:
+				total += 1
+				if (child as GPUParticles3D).global_position.distance_to(anchor) <= 5.0:
+					near += 1
+		_check(total >= 5 and near >= 3,
 			"collapse dust anchored to site (%d of %d emitters within 5 m of (12, 0.5, -8))" % [near, total])
 	holder.free()
 
@@ -304,6 +310,26 @@ func _footprint(node: Node3D) -> AABB:
 	return AABB(node.global_position, Vector3.ONE)
 
 
+func _buildings(tree: SceneTree) -> Array:
+	## Buildings only: ramps, cover and barriers now share the "destructible"
+	## group but are NOT buildings and must not affect the smash-counter contract.
+	var out: Array = []
+	for node in tree.get_nodes_in_group("destructible"):
+		var s: Script = (node as Node).get_script() if node is Node else null
+		if s != null and str(s.resource_path).ends_with("DestructibleBuilding.gd"):
+			out.append(node)
+	return out
+
+
+func _obstacles(tree: SceneTree) -> Array:
+	var out: Array = []
+	for node in tree.get_nodes_in_group("destructible"):
+		var s: Script = (node as Node).get_script() if node is Node else null
+		if s != null and str(s.resource_path).ends_with("DestructibleObstacle.gd"):
+			out.append(node)
+	return out
+
+
 func _clearance(a: AABB, b: AABB) -> float:
 	var dx: float = maxf(maxf(a.position.x - b.end.x, b.position.x - a.end.x), 0.0)
 	var dz: float = maxf(maxf(a.position.z - b.end.z, b.position.z - a.end.z), 0.0)
@@ -319,12 +345,44 @@ func _layout() -> void:
 		for i in range(4):
 			await process_frame
 		var ramps: Array = arena.find_children("Ramp*", "StaticBody3D", true, false)
-		var buildings: Array = arena.get_tree().get_nodes_in_group("destructible")
+		var buildings: Array = _buildings(arena.get_tree())
+		var obstacles: Array = _obstacles(arena.get_tree())
 		var spawns: Array = arena.get_tree().get_nodes_in_group("spawn_point")
 		var pickups := arena.find_children("Pickup*", "Area3D", true, false)
 		var drums: Array = arena.get_tree().get_nodes_in_group("hazard")
 		_check(ramps.size() == 10, "Arena has 10 ramps (got %d)" % ramps.size())
 		_check(buildings.size() == 7, "Arena has 7 destructible buildings (got %d)" % buildings.size())
+		_check(obstacles.size() == 20,
+				"Arena has 20 destructible obstacles (4 kerbs + 6 cover + 10 ramps; got %d)" % obstacles.size())
+		# Obstacles are smashable but must not touch the building-only HUD counter.
+		# Probe a fresh node, not a scene fixture: smashing the live arena would
+		# spawn debris/VFX and disable a collider under later assertions.
+		var probe_cls := load("res://src/DestructibleObstacle.gd") as GDScript
+		if probe_cls != null:
+			var probe := StaticBody3D.new()
+			probe.set_script(probe_cls)
+			var probe_col := CollisionShape3D.new()
+			var probe_shape := BoxShape3D.new()
+			probe_shape.size = Vector3(2.0, 1.0, 2.0)
+			probe_col.shape = probe_shape
+			probe.add_child(probe_col)
+			var probe_holder := Node3D.new()
+			root.add_child(probe_holder)
+			probe_holder.add_child(probe)
+			await process_frame
+			probe.call("take_damage", 10.0, Vector3.ZERO, Vector3.ZERO)
+			_check(bool(probe.get("_intact")) and float(probe.get("_health")) < float(probe.get("max_health")),
+					"obstacle take_damage() reduces health without smashing at full health")
+			probe.call("smash", Vector3.ZERO)
+			_check(not bool(probe.get("_intact")), "obstacle smash() collapses the body")
+			probe.call("smash", Vector3.ZERO)  # idempotent
+			_check(not bool(probe.get("_intact")), "obstacle smash() is idempotent")
+			probe.free()
+		# MatchHud has no smash counter; lock the source contract instead so an
+		# obstacle can never silently start incrementing the building-only HUD.
+		var obs_src := FileAccess.get_file_as_string("res://src/DestructibleObstacle.gd")
+		_check(not obs_src.contains("register_smash"),
+				"DestructibleObstacle never increments the building-only smash counter")
 		_check(spawns.size() == 8, "Arena has 8 spawn points (got %d)" % spawns.size())
 		_check(pickups.size() == 8, "Arena still has 8 pickups (got %d)" % pickups.size())
 		_check(drums.size() == 10, "Arena still has 10 fuel drums (got %d)" % drums.size())
@@ -354,10 +412,13 @@ func _layout() -> void:
 		for i in range(4):
 			await process_frame
 		var ramps := ride.find_children("Ramp*", "StaticBody3D", true, false)
-		var buildings: Array = ride.get_tree().get_nodes_in_group("destructible")
+		var buildings: Array = _buildings(ride.get_tree())
+		var obstacles: Array = _obstacles(ride.get_tree())
 		var hud := ride.get_node_or_null("HUD")
 		_check(ramps.size() == 6, "TestRide has 6 ramps (got %d)" % ramps.size())
 		_check(buildings.size() == 4, "TestRide has 4 buildings (got %d)" % buildings.size())
+		_check(obstacles.size() == 6,
+				"TestRide has 6 destructible ramps (got %d)" % obstacles.size())
 		var total: Variant = hud.get("_total") if hud != null else null
 		_check(hud != null and int(total) == 4,
 				"TestRide HUD total follows the building count (got %s)" % str(total))

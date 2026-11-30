@@ -7,6 +7,9 @@ signal changed(section: String, key: String, value: Variant)
 
 const PATH := "user://settings.cfg"
 const VERSION := 2
+## Mobile WebGL2 frame cap. Locked below the 60 Hz physics step so a VRR
+## 90/120 Hz phone display cannot push the render loop into half-step drift.
+const MOBILE_MAX_FPS := 50
 
 const DEFAULTS := {
 	"meta": {"version": VERSION},
@@ -267,11 +270,19 @@ func _apply_shadows_to_tree() -> void:
 		(node as DirectionalLight3D).shadow_enabled = on
 
 
+## Public seam for the mobile frame cap so gates can assert it under headless
+## (where `_is_mobile_web()` is deliberately false).
+func apply_mobile_fps_cap() -> void:
+	Engine.max_fps = MOBILE_MAX_FPS
+
+
+func mobile_max_fps() -> int:
+	return MOBILE_MAX_FPS
+
+
 func _apply_resolution_scale() -> void:
 	if _is_mobile_web():
-		# Lock 90/120 Hz mobile VRR displays to 60 fps so WebGL2 matches the
-		# 60 Hz physics step without half-step drift or swapchain stalls.
-		Engine.max_fps = 60
+		apply_mobile_fps_cap()
 	var vp := get_viewport()
 	if vp != null:
 		var scale := effective_resolution_scale()

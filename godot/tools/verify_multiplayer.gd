@@ -179,7 +179,7 @@ func _run() -> void:
 					dedup_labels += 1
 			_check(dedup_labels == 0, "attacker-side note_local_damage_shown suppresses the echoed 'hurt' broadcast (dedup)")
 
-	# ---- Arena HUD minimalism: corner 50%-smaller armor, x/y counter, scoreboard dropdown, dual analog pads
+	# ---- Arena HUD minimalism: corner 50%-smaller armor, x/y counter, scoreboard dropdown, left analog pad + right D-pad
 	var hud := arena.get_node_or_null("HUD") as CanvasLayer
 	var touch_hud := arena.get_node_or_null("TouchHUD") as CanvasLayer
 	if hud != null:
@@ -208,7 +208,7 @@ func _run() -> void:
 		var right_pad := touch_hud.get_node_or_null("AnalogDrive") as Control
 		_check(left_pad != null and left_pad.size.x >= 44.0 and left_pad.size.y >= 44.0
 				and right_pad != null and right_pad.size.x >= 44.0 and right_pad.size.y >= 44.0,
-				"Arena has both analog pads at >= 44px (%s / %s)" % [
+				"Arena has left analog pad + right D-pad at >= 44px (%s / %s)" % [
 					str(left_pad.size) if left_pad else "null",
 					str(right_pad.size) if right_pad else "null"])
 		_check(touch_hud.get_node_or_null("BtnGas") == null

@@ -57,7 +57,9 @@ Sweep rule: changing any row means grepping the name **and** the old literal acr
 | Wire protocol | `PROTOCOL_VERSION = 3` (bump only on wire-breaking change) | `godot/src/net/TaloBackend.gd` |
 | Web pck size | ~4.5–4.7 MiB (5 vehicles, plain GLBs); deploy aborts above **5.0 MiB** | root `index.pck`, `deploy_web.sh` |
 | Scorch / scar caps | MAX_SCORCH = 12 / MAX_SCAR = 24 | `godot/src/game/VfxFactory.gd` |
-| Level counts | Arena 10 ramps / 7 buildings · TestRide 6 ramps / 4 buildings · DeathRace 8 ramps / 2 loops / 3 hazard pits / 4 checkpoints / FinishLine | `build_arena.gd`, `build_testride.gd`, `build_deathrace.gd` |
+| Level counts | Arena 10 ramps / 7 buildings / 20 destructible obstacles · TestRide 6 ramps / 4 buildings / 6 destructible ramps · DeathRace 8 ramps + 154 barrier segments + 3 aux walls / 2 loops / 3 hazard pits / 4 checkpoints / FinishLine | `build_arena.gd`, `build_testride.gd`, `build_deathrace.gd` |
+| Mobile frame cap | `MOBILE_MAX_FPS = 50` (was 60), applied to mobile WebGL2 only | `src/core/Settings.gd`, `tools/verify_settings.gd` |
+| Touch layout | left analog = gas-on-touch + steer + turbo/reverse; right PlayStation D-pad = FIRE / SWAP / dodge L-R | `src/TouchControls.gd`, `src/AnalogSteer.gd`, `src/AnalogDrive.gd` |
 
 ## Roadmap
 
@@ -83,7 +85,7 @@ below is deliberately deferred architectural work, not a defect.
    server-side lever. Design constraint, documented in AGENTS.md.
 6. **Cannons vs destructible buildings** — auto-fire no longer targets indestructible
    shells; mobile auto-fire has now been removed outright (all shots are manual from the right
-   analog's UP gesture). Whether cannons *should* smash buildings is a gameplay decision for the owner.
+   D-pad's UP gesture). Whether cannons *should* smash buildings is a gameplay decision for the owner.
 
 ### Model / asset follow-ups (from README limitations)
 

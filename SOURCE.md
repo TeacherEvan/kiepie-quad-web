@@ -70,13 +70,14 @@ Controls:
 | `C` | Camera — chase ↔ free orbit (drag mouse / wheel to zoom) |
 | `Q` / `E` | Dodge left / right — lateral leap + cartwheel to evade attacks (ground-only, 1 s cooldown) |
 | `R` | Reset to spawn (also the on-screen **Restart** button) |
-| Touch | Two analog pads auto-appear on touch devices. **Left**: steer, push forward for **turbo**, pull back to brake/reverse. **Right**: rest a finger for **gas**, push **up** to **fire** (manual, cooldown-gated — no auto-fire), push **left/right** for the **dodge** cartwheel. The **TOUCH** button (top-right) force-shows/hides them. Dodge pad size, steering sensitivity and touch force are adjustable in Settings → Controls |
+| Touch | A left analog pad and a right PlayStation-style D-pad auto-appear on touch devices. **Left**: rest a finger for **gas**, slide to steer, push forward for **turbo**, pull back to brake/reverse. **Right D-pad**: **up** = **fire** (manual, cooldown-gated — no auto-fire), **down** = **swap** weapon, **left/right** = **dodge** cartwheel. The **TOUCH** button (top-right) force-shows/hides them. D-pad size, steering sensitivity and touch force are adjustable in Settings → Controls |
 
 `TestRide.tscn` is the playable practice pad: asphalt, cone ring, start line, six **ramps**
 (including a cone-clearing jump line with a landing slope), four **smashable buildings**
 (drive into them at speed — they burst into debris and an on-screen counter tracks it),
-a follow camera, working **practice cannons** (F / left mouse on desktop,
-right-analog up on mobile — no lobby required, no
+and all six ramps are smashable too (they do not affect the building counter). A follow camera,
+working **practice cannons** (F / left mouse on desktop,
+right D-pad UP on mobile — no lobby required, no
 network kill broadcasts) and a HUD with speed readout, smash counter,
 turbo indicator and Restart / View buttons. Rollover-immune physics (lowered center of
 mass + angular damping) — the quad cannot flip. It is a placeholder — build your real
@@ -247,7 +248,7 @@ Kiepie bike/
 │  │  ├─ LobbyMenu.tscn, SettingsMenu.tscn, Arena.tscn
 │  │  └─ TestRide.tscn, KiepieBike.tscn
 │  ├─ src/                  # gameplay GDScript (core/, game/, net/, audio/, ui/)
-│  └─ tools/                # scene builders + 17 gates + GdUnit4
+│  └─ tools/                # scene builders + 33 gates + GdUnit4
 └─ renders/                 # all preview renders
 ```
 
@@ -264,11 +265,12 @@ The game now boots into a **Main Menu** with `Practice` (the original free-ride/
 with a free slot and creates one if none exists.
 
 **Combat:** the Blender-authored twin side cannons fire with **F / left mouse** on desktop
-and the **right analog pushed up** on mobile. Each bike has 100 armour; the host-configured damage default is 30 per hit, cannons
+and the **right D-pad UP** on mobile. Each bike has 100 armour; the host-configured damage default is 30 per hit, cannons
 are cooldown-gated (no overheat mechanic), and a destroyed bike explodes and respawns at a random spawn point after
 the lobby's respawn delay. The shooter scores the kill; first to the lobby's kill target wins.
 The arena (~100 m) has cover, ten ramps (two designed gap-jump lines plus two cover hops),
-seven destructible buildings, an outside-the-walls venue silhouette with floodlights, a radar
+seven destructible buildings, twenty smashable obstacles (kerbs, cover blocks and ramps),
+an outside-the-walls venue silhouette with floodlights, a radar
 and an off-screen-free scoreboard/kill feed.
 
 **Backend:** **Talo** (Supabase/Convex were dropped). A free Talo game key is injected at build
@@ -277,7 +279,7 @@ deploy helper does this automatically. The Web build ships that key inside the p
 design — use a disposable, scoped dev key, never `TALO_API_ADMIN`. Lobbies are Talo channels,
 state lives in host-owned channel props, and shots/kills flow over channel socket messages.
 Scoring is host-authoritative client logic (no server-side validation). Without a key the client
-uses a full offline `MockBackend`, so all 21 gates run without credentials. The old `supabase/`
+uses a full offline `MockBackend`, so all 33 gates run without credentials. The old `supabase/`
 migrations are retained for history only and are not deployed.
 
 **VFX pass:** effects are built by `godot/src/game/VfxFactory.gd` from five tiny sprites
@@ -309,14 +311,17 @@ proportional steer strength, large touch controls and quality presets
 **New gates:** `verify_cannons.gd`, `verify_settings.gd`, `verify_match_rules.gd`,
 `verify_combat.gd`, `verify_kill_flow.gd`, `verify_appeal.gd`, `verify_talo_backend.gd` and
 `verify_audit_regressions.gd`, `verify_controls.gd` and `verify_dodge.gd` join the existing
-suite — `godot/tools/run_gates.sh` now runs 26 gates offline (23 headless gates plus GdUnit4,
-the `scene_sync` drift check and one xvfb-windowed multi-touch gate, `verify_touch_multitouch.gd`).
-The new `verify_pogo.gd` locks the PRINCESS pogo vehicle (assignment hash, runtime swap,
+suite — `godot/tools/run_gates.sh` now runs 33 gates offline (29 headless gates plus GdUnit4,
+the `scene_sync` drift check, `web_hygiene` (`check_web_hygiene.py`), and one xvfb-windowed
+multi-touch gate, `verify_touch_multitouch.gd`).
+The new `verify_pogo.gd` locks the NARDUS pogo vehicle (assignment hash, runtime swap,
 banana weapon profile).
-The new `verify_practice.gd` locks practice-mode cannons (no lobby required, FIRE
-wired for touch, real input-driven projectile spawn).
+The new `verify_practice.gd` locks practice-mode cannons (no lobby required, desktop
+hold-to-fire + mobile right-D-pad-UP manual firing (no auto-fire), real input-driven projectile spawn).
 The new `verify_vfx.gd` locks effect contracts (reduced motion, quality scaling, decal caps,
-flat-normal safety) and the new arena/test-track ramp and building counts with spawn clearance.
+flat-normal safety), the arena/test-track ramp and building counts with spawn clearance, and the
+new destructible-obstacle contract (smashable but no HUD counter). `verify_settings.gd` locks the
+50 fps mobile cap.
 The new gates exercise `TaloBackend` directly with no live account, lock the surgical-audit
 regressions (forged state, VFX gradient stops, exhaust axis, malformed shot payloads, respawn
 deadline), prove that steering actually yaws the bike while keeping it upright, and lock the

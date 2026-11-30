@@ -12,7 +12,7 @@ hosted on Vercel and installable as a PWA.
 
 - **Battle Royale (Default)** — 100×100 m multiplayer combat arena (plus **Practice** free-ride pad with ramps and smashable buildings). Create Lobby / Join Auto / Join by code; first rider to reach the elimination target wins.
 - **Death Race** — high-speed closed-circuit combat racetrack (`DeathRace.tscn`) featuring sweeping banked turns, 2 full 360° vertical stunt loops, 3 molten hazard pits, a pit stop service lane, 8 jump ramps, pickups, 4 ordered checkpoints, and a checkered Start/Finish Line gantry tracking laps. First racer to complete the target laps triggers the **Victory Splash video** (`web-assets/kiepie-victory-splash.mp4`) and wins.
-- **Arsenal (Both Modes & Practice)** — every vehicle carries a **3-weapon kit** in three slots (`primary` / `rocket` / `meteor` wire kinds); cycle by pulling the **right analog stick back** on mobile (or pressing `Tab` / `V`, or `1` / `2` / `3` on desktop), with a live **HUD Reload Bar** + weapon label showing reload status. Base hit = host-configured `Match.damage()` (default `30`, clamped `10–100`; **NARDUS `2×`**); **both barrels fire per shot**. Wire protocol unchanged (`protocol_version` `3`).
+- **Arsenal (Both Modes & Practice)** — every vehicle carries a **3-weapon kit** in three slots (`primary` / `rocket` / `meteor` wire kinds); cycle by pressing the right D-pad **DOWN** on mobile (or pressing `Tab` / `V`, or `1` / `2` / `3` on desktop), with a live **HUD Reload Bar** + weapon label showing reload status. Base hit = host-configured `Match.damage()` (default `30`, clamped `10–100`; **NARDUS `2×`**); **both barrels fire per shot**. Wire protocol unchanged (`protocol_version` `3`).
 
   | Slot | Cooldown | **Kiepie QUAD** | **NARDUS** | **BIG-BEN F1** | **EVAN THE SKELETON** | **LEA UNICORN** |
   | --- | --- | --- | --- | --- | --- | --- |
@@ -80,16 +80,17 @@ Captured live from the practice track under the real renderer (WebGL2 via xvfb) 
 - `F` / left mouse — **fire your primary weapon** in the arena (cooldown-gated; `Tab`/`V`/`1–3` cycle your 3-weapon kit)
 - `C` — camera: chase ↔ free orbit (drag / scroll to zoom)
 - `R` — reset to spawn (also the on-screen Restart button)
-- On-screen touch overlay — **left analog** steer (push forward = turbo, pull back =
-  brake/reverse) and **right analog** drive (rest finger = gas, push up = fire,
-  push left/right = dodge cartwheel). No auto-fire: cannons fire only on the
-  up-gesture. Auto-appears on touch devices; the **TOUCH** button force-shows/hides it anywhere.
+- On-screen touch overlay — **left analog** drive (rest finger = gas, slide to steer,
+  push forward = turbo, pull back = brake/reverse) and **right PlayStation-style D-pad**
+  (up = fire, down = swap weapon, left/right = dodge cartwheel). No auto-fire: cannons fire
+  only on the up-gesture. Auto-appears on touch devices; the **TOUCH** button force-shows/hides it anywhere.
 
 ## Combat
 
 Each rider has 100 armour; a kill explodes the bike and respawns it at a random
 point after the lobby's respawn delay. The shooter gets the point. The arena has
-cover, ramps, destructible buildings, a radar, a scoreboard and a kill feed.
+cover, ramps, smashable obstacles (cover, kerbs and ramps), destructible buildings,
+a radar, a scoreboard and a kill feed.
 
 **8 pickups** spawn around the arena (2 of each): **shield** (`4 s`
 invulnerability), **rapid** (`8 s` faster cannons at each vehicle's rapid
@@ -136,13 +137,14 @@ Controls:
 | `C` | Camera — chase ↔ free orbit (drag mouse / wheel to zoom) |
 | `Q` / `E` | Dodge left / right — lateral leap + cartwheel to evade attacks (ground-only, 1 s cooldown) |
 | `R` | Reset to spawn (also the on-screen **Restart** button) |
-| Touch | Two analog pads auto-appear on touch devices. **Left**: steer, push forward for **turbo**, pull back to brake/reverse. **Right**: rest a finger for **gas**, push **up** to **fire** (manual, cooldown-gated — no auto-fire), push **left/right** for the **dodge** cartwheel. The **TOUCH** button (top-right) force-shows/hides them. Dodge pad size, steering sensitivity and touch force are adjustable in Settings → Controls |
+| Touch | Two controls auto-appear on touch devices. **Left (analog pad)**: rest a finger for **gas**, slide to steer, push forward for **turbo**, pull back to brake/reverse. **Right (PlayStation-style D-pad)**: **up = FIRE** (manual, cooldown-gated — no auto-fire), **down = SWAP** weapon, **left/right = dodge** cartwheel. The **TOUCH** button (top-right) force-shows/hides them. D-pad size, steering sensitivity and touch force are adjustable in Settings → Controls |
 
 `TestRide.tscn` is the playable practice pad: asphalt, cone ring, start line, six **ramps**
 (including a cone-clearing jump line with a landing slope), four **smashable buildings**
 (drive into them at speed — they burst into debris and an on-screen counter tracks it),
-a follow camera, working **practice cannons** (F / left mouse on desktop,
-right-analog up on mobile — no lobby required, no
+and all six ramps are smashable too (they do not affect the building counter). A follow camera,
+working **practice cannons** (F / left mouse on desktop,
+right D-pad UP on mobile — no lobby required, no
 network kill broadcasts) and a HUD with speed readout, smash counter,
 turbo indicator and Restart / View buttons. Rollover immunity (lowered center of
 mass + angular lockout + righting spring) — the quad cannot flip. It is a placeholder — build your real
@@ -334,14 +336,15 @@ The game now boots into a **Main Menu** with `Practice` (the original free-ride/
 with a free slot and creates one if none exists.
 
 **Combat:** each vehicle's primary weapon fires with **F / left mouse** on desktop,
-and the **right analog pushed up** on mobile (left pad push-forward is turbo); `Tab`/`V`/`1–3`
+and the **right D-pad UP** on mobile (left pad push-forward is turbo); `Tab`/`V`/`1–3`
 cycle the **3-weapon kit** (see **Arsenal**). Each rider has 100
 armour; the host-configured damage default is 30 per hit; weapons fire on per-slot cooldowns, and
 a destroyed bike explodes and respawns at a random spawn point after the lobby's respawn delay.
 The shooter scores the kill; first to the lobby's kill target wins.
 The arena (~100 m) has cover, ten ramps (two designed gap-jump lines plus two cover hops),
-seven destructible buildings, an outside-the-walls venue silhouette with floodlights, a radar
-and an off-screen-free scoreboard/kill feed.
+seven destructible buildings, twenty smashable obstacles (4 kerbs + 6 cover blocks + 10
+ramps), an outside-the-walls venue silhouette with floodlights, a radar and an
+off-screen-free scoreboard/kill feed.
 
 **Backend:** **Talo** (Supabase/Convex were dropped). A free Talo game key is injected at build
 time from `TALO_API_GAME` in the repo-root `.env` via `godot/tools/inject_talo_key.py`; the
@@ -389,9 +392,11 @@ The new `verify_pogo.gd` locks the NARDUS vehicle: deterministic FNV-based assig
 runtime model swap in `KiepieBike._enter_tree`, pogo weapon profile (0.40 s cooldown, 2×
 damage), Rider/Stick GLB layout, `PogoVisual.gd` belly-wobble attach, and the pogo ground datum.
 The new `verify_practice.gd` locks practice-mode cannons (no lobby required, desktop
-hold-to-fire + mobile right-analog-up manual firing (no auto-fire), real input-driven projectile spawn).
+hold-to-fire + mobile right-D-pad-UP manual firing (no auto-fire), real input-driven projectile spawn).
 The new `verify_vfx.gd` locks effect contracts (reduced motion, quality scaling, decal caps,
-flat-normal safety) and the new arena/test-track ramp and building counts with spawn clearance.
+flat-normal safety), the arena/test-track ramp and building counts with spawn clearance, and the
+new destructible-obstacle contract (smashable but no HUD counter). `verify_settings.gd` locks the
+50 fps mobile cap.
 The new gates exercise `TaloBackend` directly with no live account, lock the surgical-audit
 regressions (forged state, VFX gradient stops, exhaust axis, malformed shot payloads, respawn
 deadline), prove that steering actually yaws the bike while keeping it upright, and lock the

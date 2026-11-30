@@ -369,6 +369,9 @@ func _add_cones(root: Node, positions: Array) -> void:
 		root.add_child(body)
 
 
+const OBSTACLE := "res://src/DestructibleObstacle.gd"
+
+
 func _add_ramp(root: Node, ramp_name: String, pos: Vector3, rot_deg: Vector3) -> void:
 	# ground-level frame: ramp node sits at y=0, plank is a rotated box whose
 	# low (+Z) edge touches the ground; a stand column fills the high end.
@@ -381,6 +384,8 @@ func _add_ramp(root: Node, ramp_name: String, pos: Vector3, rot_deg: Vector3) ->
 
 	var ramp := StaticBody3D.new()
 	ramp.name = ramp_name
+	ramp.set_script(load(OBSTACLE))
+	ramp.set("obstacle_name", ramp_name)
 
 	var plank_shape := BoxShape3D.new()
 	plank_shape.size = Vector3(2.7, 0.16, 3.5)

@@ -75,6 +75,16 @@ func _run() -> void:
 	_check(int(settings.call("get_value", "meta", "version", 0)) == 2, "settings schema version is 2")
 	_check(bool(settings.call("get_value", "video", "fullscreen", false)), "fullscreen defaults to true on launch")
 
+	# Mobile WebGL2 frame cap: 50 fps (down from 60) so 90/120 Hz VRR phones
+	# cannot push the render loop into half-step drift against 60 Hz physics.
+	var prev_fps := Engine.max_fps
+	_check(int(settings.call("mobile_max_fps")) == 50,
+			"mobile frame cap constant is 50 fps")
+	settings.call("apply_mobile_fps_cap")
+	_check(Engine.max_fps == 50,
+			"apply_mobile_fps_cap() sets Engine.max_fps to 50 (got %d)" % Engine.max_fps)
+	Engine.max_fps = prev_fps
+
 	# v1 -> v2 config migration forces fullscreen ON for existing players once.
 	var v1 := ConfigFile.new()
 	v1.set_value("meta", "version", 1)

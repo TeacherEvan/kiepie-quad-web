@@ -42,8 +42,11 @@ func test_touch_drive_pad_holds_gas_and_fire() -> void:
 	await get_tree().create_timer(0.1).timeout
 	var layer := root.get_node_or_null("TouchHUD") as CanvasLayer
 	assert_object(layer).is_not_null()
-	var pad := layer.get_node_or_null("AnalogDrive") as Control
+	# Gas lives on the left analog driving pad; fire stays on the right D-pad.
+	var pad := layer.get_node_or_null("AnalogSteer") as Control
+	var dpad := layer.get_node_or_null("AnalogDrive") as Control
 	assert_object(pad).is_not_null()
+	assert_object(dpad).is_not_null()
 	assert_object(layer.get_node_or_null("BtnGas")).is_null()
 	# Headless has no touchscreen, so force the overlay on like the TOUCH toggle.
 	var toggle := layer.get_node_or_null("BtnTouchToggle") as Button
@@ -53,21 +56,24 @@ func test_touch_drive_pad_holds_gas_and_fire() -> void:
 		layer.call("_on_toggle")
 		await get_tree().process_frame
 	assert_bool(pad.visible).is_true()
+	assert_bool(dpad.visible).is_true()
 
 	# Headless GdUnit has no window for viewport input events; drive the
 	# overlay's pointer handlers directly (xvfb gate covers real touch delivery).
-	var centre := pad.get_global_rect().get_center()
-	layer.call("_on_pointer_down", 77, centre)
+	# Two fingers: one resting on the left pad for gas, one on the right UP for fire.
+	var steer_centre := pad.get_global_rect().get_center()
+	layer.call("_on_pointer_down", 77, steer_centre)
 	await get_tree().process_frame
 	assert_bool(Input.is_action_pressed("move_forward")).is_true()
 	assert_bool(bool(layer.call("is_fire_held"))).is_false()
 
-	var up_pos := centre + Vector2(0.0, -(pad.size.y * 0.5 - 22.0))
-	layer.call("_on_pointer_move", 77, up_pos)
+	var fire_pos := dpad.get_global_rect().get_center() + Vector2(0.0, -(dpad.size.y * 0.5 - 22.0))
+	layer.call("_on_pointer_down", 78, fire_pos)
 	await get_tree().process_frame
 	assert_bool(bool(layer.call("is_fire_held"))).is_true()
 
-	layer.call("_on_pointer_up", 77, up_pos)
+	layer.call("_on_pointer_up", 77, steer_centre)
+	layer.call("_on_pointer_up", 78, fire_pos)
 	await get_tree().process_frame
 	assert_bool(Input.is_action_pressed("move_forward")).is_false()
 	assert_bool(bool(layer.call("is_fire_held"))).is_false()
