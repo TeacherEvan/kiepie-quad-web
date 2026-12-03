@@ -31,7 +31,8 @@ def main() -> int:
             shipped = [f for f in files if f not in ignored]
             disallowed = [
                 f for f in shipped
-                if not (f.startswith("index.") or f == "favicon.ico" or f.startswith("web-assets/"))
+                if not (f.startswith("index.") or f == "favicon.ico" or f.startswith("web-assets/")
+                        or f.startswith("api/") or f.startswith("pay/"))
             ]
             if disallowed:
                 failures.append(f".vercelignore leaks non-runtime files: {disallowed[:5]}")
@@ -48,7 +49,8 @@ def main() -> int:
     if shipped:
         leaked = [
             f for f in shipped
-            if not (f.startswith("index.") or f == "favicon.ico" or f.startswith("web-assets/"))
+            if not (f.startswith("index.") or f == "favicon.ico" or f.startswith("web-assets/")
+                    or f.startswith("api/") or f.startswith("pay/"))
         ]
         if leaked:
             failures.append(f"shipped file allowlist leaks non-runtime files: {leaked[:5]}")

@@ -305,6 +305,11 @@ func _build_main() -> void:
 	vehicle_row.add_child(veh_opt)
 	vbox.add_child(vehicle_row)
 
+	var pay_status := _label("PayStatus", "", 12, GOLD)
+	vbox.add_child(pay_status)
+	vbox.add_child(_button("BtnSupport", "SUPPORT · UNLOCK RIDES"))
+	vbox.add_child(_button("BtnDonate", "DONATE TO DEVELOPMENT", Color(0.55, 0.60, 0.70)))
+
 	vbox.add_child(_button("BtnPractice", "PRACTICE (FREE RIDE)"))
 	vbox.add_child(_button("BtnCreate", "CREATE LOBBY"))
 	vbox.add_child(_button("BtnJoinAuto", "JOIN AUTO"))

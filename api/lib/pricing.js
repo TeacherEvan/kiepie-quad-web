@@ -1,0 +1,95 @@
+// Paystack supporter-unlock pricing — SINGLE source of truth for prices,
+// product ids, vehicle mapping and reference format. The client (game, start
+// page) never sends an amount; every route resolves the price here.
+// Mutation-tested by godot/tools/verify_payment_pricing.gd (see the gate).
+
+'use strict';
+
+const PRODUCTS = {
+	lea: {
+		label: 'Lea Unicorn',
+		vehicle: 'LeaUnicorn',
+		prices: { ZAR: 2000, USD: 100 }, // R20 / $1 in minor units (ZAR subunit = cent)
+	},
+	bigben: {
+		label: 'Big Ben',
+		vehicle: 'AstonMartin', // BIG-BEN F1 in game
+		prices: { ZAR: 100000, USD: 5000 }, // R1000 / $50
+	},
+};
+
+const CURRENCIES = ['ZAR', 'USD'];
+
+const SUPPORT_NOTE =
+	'All proceeds go to developing Kiepie — new vehicles, arenas, and modes.';
+
+// kp-<product>-<currency>-<32 hex uuid>
+// The product + currency ride INSIDE the reference we mint before Paystack sees
+// it, so verify needs no database to know the expected amount/currency.
+const REF_RE = /^kp-(lea|bigben)-(ZAR|USD)-([0-9a-f]{32})$/;
+
+function isProduct(p) {
+	return Object.prototype.hasOwnProperty.call(PRODUCTS, p);
+}
+
+function isCurrency(c) {
+	return CURRENCIES.includes(c);
+}
+
+/** Mint a user_reference for Paystack initialize. Never throws on entropy */
+function mintReference(product, currency) {
+	if (!isProduct(product) || !isCurrency(currency)) {
+		const err = new Error('bad product/currency');
+		err.code = 'BAD_ORDER';
+		throw err;
+	}
+	const rnd = require('node:crypto') ? require('node:crypto').randomUUID().replaceAll('-', '') : '';
+	return 'kp-' + product + '-' + currency + '-' + rnd;
+}
+
+/** Parse a minted reference. Returns null for anything we did not mint. */
+function parseReference(ref) {
+	if (typeof ref !== 'string' || ref.length > 64) return null;
+	const m = REF_RE.exec(ref);
+	if (!m) return null;
+	return { product: m[1], currency: m[2], nonce: m[3] };
+}
+
+/**
+ * ONE shared assertion for every payment path (verify endpoint now, webhook
+ * plus licence issuance later): exact status, price and currency against the
+ * constants above. Deny-by-default: unknown product => false.
+ */
+function assertPayMatches(product, currency, tx) {
+	if (!tx || typeof tx !== 'object') return false;
+	const defs = PRODUCTS[product];
+	if (!defs || !isCurrency(currency)) return false;
+	return (
+		typeof tx.status === 'string' &&
+		tx.status === 'success' &&
+		tx.amount === defs.prices[currency] &&
+		tx.currency === currency
+	);
+}
+
+function siteOrigin(req) {
+	const envOrigin = process.env.KIEPIE_SITE_ORIGIN;
+	if (envOrigin && /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(envOrigin)) return envOrigin;
+	const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
+	const proto = String(req.headers['x-forwarded-proto'] || 'https');
+	if (!/^[a-z0-9.-]+(:\d+)?$/i.test(host)) return '';
+	return proto === 'http' || proto === 'https' ? proto + '://' + host : '';
+}
+
+module.exports = {
+	PRODUCTS,
+	CURRENCIES,
+	SUPPORT_NOTE,
+	REF_RE,
+	isProduct,
+	isCurrency,
+	mintReference,
+	parseReference,
+	assertPayMatches,
+	siteOrigin,
+};

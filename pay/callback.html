@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kiepie Quad — Payment</title>
+<style>
+  :root { color-scheme: dark; }
+  body { background:#090c14; color:#e8e6df; font:16px/1.5 system-ui, sans-serif; margin:0; display:flex; min-height:100vh; }
+  main { margin:auto; width:min(480px, 92vw); padding:32px 0; text-align:center; }
+  .badge { font-size:40px; }
+  h1 { font-size:21px; letter-spacing:.03em; margin:8px 0 6px; }
+  p.sub { color:#9aa3b5; font-size:14px; margin:0 0 18px; }
+  .note { background:#151b2b; border:1px solid #2a3350; border-radius:10px; padding:12px 14px; font-size:14px; color:#f4d9a0; margin:0 0 18px; }
+  .big { display:inline-block; background:#f0c964; color:#141414; font-weight:800; border:0; border-radius:10px; padding:13px 22px; font-size:16px; cursor:pointer; text-decoration:none; }
+  .help { color:#69718a; font-size:13px; margin-top:22px; }
+</style>
+</head>
+<body>
+<main>
+  <div id="st" class="badge" aria-hidden="true">⏳</div>
+  <h1 id="title">CHECKING PAYMENT…</h1>
+  <p class="sub" id="sub">Verifying with Paystack. This only takes a second.</p>
+  <div class="note" id="note" hidden></div>
+  <span id="act" hidden><a class="big" href="/">BACK TO THE GAME</a></span>
+  <p class="help" id="help"></p>
+</main>
+<script>
+(() => {
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+// Same minted-reference grammar the server uses (kp-<product>-<currency>-<32hex>).
+var REF = /^kp-(lea|bigben)-(ZAR|USD)-([0-9a-f]{32})$/;
+
+var ref = new URLSearchParams(window.location.search).get('reference') ||
+          new URLSearchParams(window.location.search).get('trxref') || '';
+
+// Scrub the bearer-ish reference out of the URL/history immediately.
+try { history.replaceState(null, '', '/pay/callback.html'); } catch (_) {}
+
+if (!REF.test(ref)) {
+  $('st').textContent = '🤔';
+  $('title').textContent = 'NO PAYMENT FOUND';
+  $('sub').textContent = 'This page opens automatically after a Paystack checkout. If you just paid, reopen the support screen in the game and try again.';
+  return;
+}
+
+fetch('/api/paystack/verify', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ reference: ref })
+}).then(function (r) { return r.json(); }).then(function (j) {
+  if (j && j.ok && j.valid) {
+    try {
+      localStorage.setItem('kiepie_pending_payment', ref);
+      sessionStorage.setItem('kiepie_payment', ref);
+    } catch (_) {}
+    $('st').textContent = '🎉';
+    $('title').textContent = 'THANK YOU, SUPPORTER!';
+    $('sub').textContent = (j.vehicle ? (j.product === 'lea' ? 'LEA UNICORN' : 'BIG-BEN F1') : 'Your unlock') + ' is ready — the game finishes verifying on the menu screen.';
+    $('note').hidden = false;
+    $('note').textContent = j.note || 'All proceeds go to developing Kiepie — new vehicles, arenas, and modes.';
+    $('act').hidden = false;
+  } else {
+    $('st').textContent = '❌';
+    $('title').textContent = 'PAYMENT NOT CONFIRMED';
+    $('sub').textContent = 'No matching completed payment for this reference yet. If you were charged, wait a minute and reopen the support screen — or contact us with your Paystack receipt.';
+    $('help').textContent = 'Tip: a bank app can show a charge before Paystack fully confirms it here.';
+  }
+}).catch(function () {
+  $('st').textContent = '📡';
+  $('title').textContent = 'CONNECTION PROBLEM';
+  $('sub').textContent = 'We could not reach the verification service. Your payment is safe with Paystack — reopen the support screen in the game in a minute.';
+});
+})();
+</script>
+</body>
+</html>

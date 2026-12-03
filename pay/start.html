@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kiepie Quad — Support &amp; Unlocks</title>
+<style>
+  :root { color-scheme: dark; }
+  body { background:#090c14; color:#e8e6df; font:16px/1.5 system-ui, sans-serif; margin:0; display:flex; min-height:100vh; }
+  main { margin:auto; width:min(560px, 92vw); padding:32px 0; }
+  h1 { font-size:22px; letter-spacing:.04em; margin:0 0 4px; }
+  .sub { color:#9aa3b5; margin:0 0 20px; font-size:14px; }
+  .note { background:#151b2b; border:1px solid #2a3350; border-radius:10px; padding:12px 14px; font-size:14px; color:#f4d9a0; margin:14px 0 20px; }
+  .card { border:1px solid #2a3350; background:#101625; border-radius:12px; padding:14px 16px; margin:10px 0; cursor:pointer; }
+  .card.sel { border-color:#f0c964; box-shadow:0 0 0 1px #f0c96455; }
+  .card h2 { margin:0; font-size:16px; }
+  .price { color:#f0c964; font-weight:600; margin-top:4px; font-size:15px; }
+  .currow button { background:#151b2b; border:1px solid #2a3350; color:#e8e6df; border-radius:8px; padding:8px 14px; font-size:14px; cursor:pointer; }
+  .currow button.sel { border-color:#f0c964; color:#f0c964; font-weight:700; }
+  input { width:100%; box-sizing:border-box; background:#0d1320; border:1px solid #2a3350; color:#e8e6df; border-radius:8px; padding:10px 12px; font-size:15px; margin:14px 0 4px; }
+  .go { width:100%; background:#f0c964; color:#141414; font-weight:800; border:0; border-radius:10px; padding:13px; font-size:16px; margin-top:16px; cursor:pointer; }
+  .go[disabled] { opacity:.45; cursor:default; }
+  .don { margin-top:26px; border-top:1px solid #232b44; padding-top:16px; }
+  .don a.btn { display:block; text-align:center; border:1px solid #2a3350; border-radius:10px; padding:11px; margin:8px 0; color:#e8e6df; text-decoration:none; font-weight:600; }
+  .err { color:#ef7a7a; font-size:14px; min-height:20px; margin-top:10px; }
+  .fine { color:#69718a; font-size:12px; margin-top:14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>SUPPORT KIEPIE</h1>
+  <p class="sub">Unlock supporter rides &amp; keep the arena growing.</p>
+  <div class="note" id="note">Loading…</div>
+
+  <div id="products"></div>
+
+  <div class="currow" id="currow" hidden></div>
+  <input id="email" type="email" inputmode="email" autocomplete="email"
+         placeholder="Email for your Paystack receipt (optional)">
+  <div class="err" id="err" role="alert" aria-live="polite"></div>
+  <button class="go" id="go" disabled>PAY WITH PAYSTACK</button>
+
+  <div class="don" id="don" hidden>
+    <p class="sub" id="donnote" style="margin:0 0 10px"></p>
+    <div id="donlinks"></div>
+  </div>
+
+  <p class="fine">Payments are processed by Paystack on their secure hosted page —
+     Kiepie never sees your card details. Reopening this page from in-game is safe at any time.</p>
+</main>
+<script>
+(() => {
+'use strict';
+var sel = null, cur = null, cfg = null;
+var $ = function (id) { return document.getElementById(id); };
+
+function heart(it) {
+  var d = document.createElement('div');
+  d.className = 'card' + (sel === it.id ? ' sel' : '');
+  d.setAttribute('role', 'radio');
+  d.setAttribute('aria-checked', sel === it.id ? 'true' : 'false');
+  d.tabIndex = 0;
+  var h = document.createElement('h2'); h.textContent = it.label; d.appendChild(h);
+  var box = document.createElement('div'); box.className = 'price';
+  var parts = [];
+  for (var c in it.prices) {
+    var v = it.prices[c];
+    parts.push(c === 'ZAR' ? 'R' + (v / 100) : '$' + (v / 100) + ' USD');
+  }
+  box.textContent = parts.join(' · ');
+  d.appendChild(box);
+  var go = function () { sel = it.id; $('go').disabled = false; render(); };
+  d.addEventListener('click', go);
+  d.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+  return d;
+}
+
+function render() {
+  var box = $('products'); box.textContent = '';
+  Object.keys(cfg.products).forEach(function (id) { box.appendChild(heart(cfg.products[id], id)); });
+  var cr = $('currow'); cr.textContent = '';
+  if (sel) {
+    cr.hidden = false;
+    cfg.currencies.forEach(function (c) {
+      var b = document.createElement('button');
+      b.textContent = 'Pay in ' + c;
+      b.className = c === cur ? 'sel' : '';
+      b.setAttribute('aria-pressed', c === cur ? 'true' : 'false');
+      b.addEventListener('click', function () { cur = c; render(); });
+      cr.appendChild(b);
+    });
+  }
+}
+
+function fail(msg) { $('err').textContent = msg; }
+
+function start() {
+  if (!sel || !cur) return;
+  var email = $('email').value.trim();
+  if (email) {
+    var re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!re.test(email)) { fail('That email does not look right (or leave it blank).'); return; }
+  }
+  $('go').disabled = true; fail('');
+  fetch('/api/paystack/initialize', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ product: sel, currency: cur, email: email })
+  }).then(function (r) { return r.json(); }).then(function (j) {
+    if (j && j.ok && typeof j.authorization_url === 'string' &&
+        j.authorization_url.lastIndexOf('https://checkout.paystack.com/', 0) === 0) {
+      window.location.assign(j.authorization_url);
+    } else {
+      fail('Checkout is not available right now — please try again soon.');
+      $('go').disabled = false;
+    }
+  }).catch(function () {
+    fail('Network hiccup — check your connection and retry.');
+    $('go').disabled = false;
+  });
+}
+
+$('go').addEventListener('click', start);
+
+var params = new URLSearchParams(window.location.search);
+var qp = params.get('p'), qc = (params.get('cur') || 'ZAR').toUpperCase();
+
+fetch('/api/paystack/config').then(function (r) { return r.json(); }).then(function (j) {
+  if (!j || !j.ok) throw new Error('bad');
+  cfg = j;
+  if (!cfg.enabled) {
+    $('note').textContent = 'Checkout is temporarily unavailable. The game stays fully playable — supporter unlocks return soon.';
+    return;
+  }
+  $('note').textContent = j.note || '';
+  if (!Object.prototype.hasOwnProperty.call(cfg.products, qp || '')) qp = null;
+  if (cfg.currencies.indexOf(qc) < 0) qc = 'ZAR';
+  sel = qp; cur = qc; render(); $('go').disabled = !sel;
+  var d = $('don'), links = $('donlinks'), any = false;
+  if (cfg.donations && cfg.donations.paypal) {
+    any = true;
+    var a = document.createElement('a'); a.className = 'btn'; a.href = cfg.donations.paypal;
+    a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = 'Donate via PayPal';
+    links.appendChild(a);
+  }
+  if (cfg.donations && cfg.donations.wise) {
+    any = true;
+    var w = document.createElement('a'); w.className = 'btn'; w.href = cfg.donations.wise;
+    w.target = '_blank'; w.rel = 'noopener noreferrer'; w.textContent = 'Donate via Wise';
+    links.appendChild(w);
+  }
+  if (any) {
+    d.hidden = false;
+    $('donnote').textContent = 'Prefer to just chip in? ' + (cfg.note || '');
+  }
+}).catch(function () {
+  $('note').textContent = 'Could not reach the checkout service. Please try again in a moment.';
+});
+})();
+</script>
+</body>
+</html>

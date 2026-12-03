@@ -1,0 +1,37 @@
+'use strict';
+
+const { PRODUCTS, CURRENCIES, SUPPORT_NOTE } = require('../lib/pricing.js');
+const { sendJson, logLine } = require('../lib/http.js');
+
+module.exports = async (req, res) => {
+	if (req.method !== 'GET') {
+		res.statusCode = 405;
+		res.setHeader('Allow', 'GET');
+		res.end();
+		return;
+	}
+	const enabled =
+		!!process.env.PAYSTACK_SECRET_KEY && process.env.PAYWALL_ENABLED !== '0';
+
+	const products = {};
+	for (const [id, p] of Object.entries(PRODUCTS)) {
+		products[id] = {
+			label: p.label,
+			vehicle: p.vehicle,
+			prices: p.prices,
+		};
+	}
+
+	logLine('config', { enabled });
+	sendJson(res, 200, {
+		ok: true,
+		enabled,
+		currencies: CURRENCIES,
+		products,
+		note: SUPPORT_NOTE,
+		donations: {
+			paypal: process.env.KIEPIE_DONATE_PAYPAL_URL || '',
+			wise: process.env.KIEPIE_DONATE_WISE_URL || '',
+		},
+	});
+};
