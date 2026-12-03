@@ -442,7 +442,9 @@ func _process(delta: float) -> void:
 
 
 func _pay_poll_tick() -> void:
-	if _pay_polls > 20:
+	## 200 attempts ≈ 5 min: a cold page is still downloading the wasm bundle
+	## when the first polls fire; the config handshake must outlive the boot.
+	if _pay_polls > 200:
 		return
 	_pay_polls += 1
 	if _pay_cfg.is_empty():
