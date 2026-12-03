@@ -6,6 +6,17 @@ gate names, or live checks — not assumptions.
 
 **Last verified:** 2026-11-26 — full gate suite **33/33** green (`scene_sync OK`, `web_hygiene OK`, `_check_scripts.gd` 55/55 clean, `gdunit` 6/6, `touch_multitouch` xvfb 0 failures) covering Lea Unicorn AAA equine sculpt & supernova `UnicornBoom`, Mobile 60fps sky-only disappearing-visuals fix, and Swarm Surgical Audit P2 + P3 remediation.
 
+## 2026-12-03 — Paystack Supporter Unlocks + Donations (merged locally, push pending auth)
+
+- **Essay:** operator brief 2026-12-03 — unlock Lea Unicorn at $1/R20, BIG-BEN (AstonMartin) at $50/R1000, PayPal/Wise donation rails, "all proceeds fund development" note. Verified repo had **zero** payment code beforehand.
+- **Backend (`api/lib/pricing.js`, `api/lib/http.js`, `api/paystack/{config,initialize,verify}.js`):** single price/product/reference source of truth; client never sends an amount; one shared status+amount+currency assertion; hosted-checkout redirect (Stripe-card safety: no card fields anywhere); 4 KB body caps; in-memory rate limits; zero npm deps; no CORS headers (same-origin only); webhook + refund ledger deferred (no server storage on static host) — manual refund runbook in `docs/plans/paystack-unlock-plan.md`.
+- **Pay pages (`pay/start.html`, `pay/callback.html`):** server-priced UI, currency toggle ZAR/USD, optional receipt email, reference scrubbed from address bar (`history.replaceState`), grant handoff via `localStorage["kiepie_pending_payment"]`.
+- **Game (`MainMenu.gd`, `build_menus.gd`):** web-only paywall bridge (`window.__kiepiePay*` idiom), locked-vehicle interception with revert-to-saved, SUPPORT/DONATE rows + `PayStatus` label, **grandfathering** — saved paid-vehicle rides stay free (no retraction), fail-open on missing config (no dead buy buttons).
+- **Gates:** new `verify_payment_pricing.gd` (price table, product→vehicle map, reference grammar, proceeds note, no hardcoded amounts in game code) registered in `run_gates.sh` → suite **33→34**; `check_web_hygiene.py` deploy allowlist extended to `api/` + `pay/`; mutation test (price flip) fails the gate as designed.
+- **Evidence:** full suite **34/34 green** on commit `eba9d49`; merged to `main` as `cae3762` locally.
+- **Env:** `.vercelignore` ships `api/**` + `pay/**`; `vercel.json` adds `no-store` for `/api/(.*)` + `/pay/callback.html`. `PAYSTACK_SECRET_KEY` + PayPal donation URL scoped for `kiepie-quad-web` — **blocked on explicit operator consent** (credential-copy gate).
+- **Push status:** `git push origin main` pending `gh auth login` device flow (tokens expired on both accounts) — merge is local, working tree clean.
+
 ## 2026-11-26 — Mobile 60fps Sky-Only / 0 km/h Disappearing-Visuals Fix
 
 - **Mobile WebGL2 FBO / HDR / 60fps Lock (`godot/src/core/Settings.gd`, `godot/project.godot`):**
