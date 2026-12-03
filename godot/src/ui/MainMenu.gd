@@ -15,6 +15,11 @@ const COL_WARN := UI.WARN
 const COL_INFO := UI.INFO
 const VEHICLE_IDS := VehicleRegistry.ALL_IDS
 
+## Supporter unlocks (product id ↔ vehicle id). Prices NEVER live client-side:
+## every display amount arrives from /api/paystack/config at runtime.
+const PRODUCT_BY_VEHICLE := {"LeaUnicorn": "lea", "AstonMartin": "bigben"}
+const PAY_START_PATH := "/pay/start.html"
+
 ## Selected Dashboard game mode: "battle_royale" (default) | "death_race"
 static var selected_game_mode := "battle_royale"
 
@@ -31,10 +36,19 @@ static var selected_game_mode := "battle_royale"
 @onready var _btn_join_auto: Button = $SafeMargin/Scroll/ScrollBox/Card/VBox/BtnJoinAuto
 @onready var _btn_join_code: Button = $SafeMargin/Scroll/ScrollBox/Card/VBox/JoinRow/BtnJoinCode
 @onready var _btn_settings: Button = $SafeMargin/Scroll/ScrollBox/Card/VBox/BtnSettings
+@onready var _pay_status: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/PayStatus")
+@onready var _btn_support: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/BtnSupport")
+@onready var _btn_donate: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/BtnDonate")
 
 var _busy := false
 var _card_style: StyleBoxFlat = null
 var _pill_cache: Dictionary = {}
+var _pay_cfg: Dictionary = {}
+var _pay_refs: Dictionary = {}
+var _unlocked: Dictionary = {}
+var _pay_poll_td := 0.0
+var _pay_polls := 0
+var _pay_result_seen := ""
 
 
 func _ready() -> void:
@@ -58,12 +72,30 @@ func _ready() -> void:
 		_vehicle_select.item_selected.connect(func(i: int) -> void:
 			Sfx.play_ui("ui_click")
 			var vid: String = VEHICLE_IDS[clampi(i, 0, VEHICLE_IDS.size() - 1)]
+			if not _pay_allow_vehicle(vid):
+				var keep_v := str(Settings.get_value("gameplay", "vehicle", "auto"))
+				var keep_idx := VEHICLE_IDS.find(keep_v)
+				_vehicle_select.selected = keep_idx if keep_idx >= 0 else 0
+				_set_status(_pay_locked_message(vid), COL_INFO)
+				_pay_open_checkout()
+				return
 			Settings.set_value("gameplay", "vehicle", vid))
 	_btn_practice.pressed.connect(_on_practice)
 	_btn_create.pressed.connect(_on_create)
 	_btn_join_auto.pressed.connect(_on_join_auto)
 	_btn_join_code.pressed.connect(_on_join_code)
 	_btn_settings.pressed.connect(_on_settings)
+	if _btn_support != null:
+		_btn_support.pressed.connect(func() -> void:
+			Sfx.play_ui("ui_click")
+			_pay_open_checkout())
+	if _btn_donate != null:
+		_btn_donate.pressed.connect(func() -> void:
+			Sfx.play_ui("ui_click")
+			_pay_open_checkout())
+	_pay_load_state()
+	if OS.has_feature("web"):
+		_pay_install_js()
 	if _btn_retry != null:
 		_btn_retry.pressed.connect(_on_retry)
 	_code.text_submitted.connect(_on_join_code)
@@ -321,3 +353,162 @@ func _on_auth_status(ok: bool, message: String) -> void:
 func _on_error(message: String) -> void:
 	_set_busy(false, "")
 	_set_status(message, COL_WARN)
+
+
+# --------------------------------------------------------------- paywall ---
+
+func _pay_allow_vehicle(vid: String) -> bool:
+	## Fail-open by design: with no live paywall config the game stays fully
+	## playable (the gate is for honest supporters, and an outage must never
+	## lock a player's saved ride).
+	if not PRODUCT_BY_VEHICLE.has(vid):
+		return true
+	if _pay_cfg.is_empty() or not bool(_pay_cfg.get("enabled", false)):
+		return true
+	return _unlocked.has(str(PRODUCT_BY_VEHICLE[vid]))
+
+
+func _pay_locked_message(vid: String) -> String:
+	var pid := str(PRODUCT_BY_VEHICLE.get(vid, ""))
+	var info: Variant = _pay_cfg.get("products", {}).get(pid, {})
+	var label := str((info as Dictionary).get("label", vid))
+	return "%s is a supporter unlock — tap SUPPORT · UNLOCK RIDES ❤" % label
+
+
+func _pay_open_checkout() -> void:
+	if not OS.has_feature("web"):
+		_set_status("Supporter unlocks live in the web build — open kiepie-quad-web.vercel.app", COL_INFO)
+		return
+	if not Engine.has_singleton("JavaScriptBridge"):
+		return
+	JavaScriptBridge.eval("(function(){ window.location.assign(" + JSON.stringify(PAY_START_PATH) + "); })();", true)
+
+
+func _pay_load_state() -> void:
+	var raw: Variant = Settings.get_value("purchases", "refs", {})
+	if raw is Dictionary:
+		var d := raw as Dictionary
+		for k in d.keys():
+			var pid := str(k)
+			var ref := str(d[k])
+			_pay_refs[pid] = ref
+			if ref.length() > 0:
+				_unlocked[pid] = true
+
+
+func _pay_save_state() -> void:
+	Settings.set_value("purchases", "refs", _pay_refs)
+
+
+func _pay_sync_state() -> void:
+	JavaScriptBridge.eval("window.__kiepieSessionRefs = " + JSON.stringify(_pay_refs) + ";", true)
+
+
+func _pay_install_js() -> void:
+	JavaScriptBridge.eval("""
+(() => {
+  if (window.__kiepiePayInstalled) return;
+  window.__kiepiePayInstalled = true;
+  window.__kiepiePayResult = "";
+  window.__kiepiePayStart = () => {
+    window.__kiepiePayResult = "";
+    let refs = {};
+    try { refs = JSON.parse(window.__kiepieSessionRefs || "{}"); } catch (_) { refs = {}; }
+    let pending = null;
+    try { pending = window.localStorage.getItem("kiepie_pending_payment"); } catch (_) {}
+    const pv = pending
+      ? fetch("/api/paystack/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reference: pending }) }).then(r => r.json())
+      : Promise.resolve(null);
+    Promise.all([fetch("/api/paystack/config").then(r => r.json()), pv])
+      .then(([cfg, chk]) => {
+        try { if (pending) window.localStorage.removeItem("kiepie_pending_payment"); } catch (_) {}
+        let pendingOk = null;
+        if (chk && chk.ok && chk.valid && chk.product) pendingOk = { product: chk.product, reference: pending };
+        window.__kiepiePayResult = JSON.stringify({ ok: true, cfg, pending: pendingOk });
+      })
+      .catch(() => { window.__kiepiePayResult = JSON.stringify({ ok: false }); });
+  };
+})();
+""", true)
+
+
+func _process(delta: float) -> void:
+	if not OS.has_feature("web") or not Engine.has_singleton("JavaScriptBridge"):
+		return
+	_pay_poll_td += delta
+	if _pay_poll_td >= 1.5:
+		_pay_poll_td = 0.0
+		_pay_poll_tick()
+
+
+func _pay_poll_tick() -> void:
+	if _pay_polls > 20:
+		return
+	_pay_polls += 1
+	if _pay_cfg.is_empty():
+		_pay_sync_state()
+		JavaScriptBridge.eval("window.__kiepiePayStart && window.__kiepiePayStart();", true)
+		return
+	var res := str(JavaScriptBridge.eval("window.__kiepiePayResult || \"\"", true))
+	if res == "" or res == _pay_result_seen:
+		return
+	var parsed: Variant = JSON.parse_string(res)
+	if parsed == null or not (parsed is Dictionary):
+		return
+	var d := parsed as Dictionary
+	_pay_result_seen = res
+	if not bool(d.get("ok", false)):
+		return
+	var cfg: Variant = d.get("cfg", {})
+	if cfg is Dictionary:
+		_pay_cfg = cfg
+	var pend: Variant = d.get("pending", null)
+	if pend is Dictionary:
+		var pid := str((pend as Dictionary).get("product", ""))
+		var pref := str((pend as Dictionary).get("reference", ""))
+		if pid != "" and pref != "":
+			_pay_refs[pid] = pref
+			_unlocked[pid] = true
+			_pay_save_state()
+	_grandfather()
+	_pay_update_ui()
+
+
+func _grandfather() -> void:
+	## No-retraction rule: whoever already rides a now-paid vehicle keeps it.
+	if not bool(_pay_cfg.get("enabled", false)):
+		return
+	for vid in PRODUCT_BY_VEHICLE.keys():
+		var pid := str(PRODUCT_BY_VEHICLE[vid])
+		if _pay_refs.has(pid):
+			continue
+		if str(Settings.get_value("gameplay", "vehicle", "auto")) == vid:
+			_pay_refs[pid] = "grandfathered"
+			_unlocked[pid] = true
+			_pay_save_state()
+
+
+func _pay_update_ui() -> void:
+	if _pay_cfg.is_empty():
+		return
+	var enabled := bool(_pay_cfg.get("enabled", false))
+	if _pay_status != null:
+		_pay_status.visible = enabled
+	if _btn_support != null:
+		_btn_support.visible = enabled
+	var don_mr: Variant = _pay_cfg.get("donations", {})
+	var donations: Dictionary = don_mr if don_mr is Dictionary else {}
+	var don_ok := enabled and (str(donations.get("paypal", "")) != "" or str(donations.get("wise", "")) != "")
+	if _btn_donate != null:
+		_btn_donate.visible = don_ok
+	if not enabled or _pay_status == null:
+		return
+	var total := PRODUCT_BY_VEHICLE.size()
+	var have := 0
+	for pid_v in PRODUCT_BY_VEHICLE.values():
+		if _unlocked.has(str(pid_v)):
+			have += 1
+	if have >= total:
+		_pay_status.text = "SUPPORTER RIDES %d/%d · ALL UNLOCKED — thank you ❤" % [have, total]
+	else:
+		_pay_status.text = "SUPPORTER RIDES %d/%d UNLOCKED" % [have, total]

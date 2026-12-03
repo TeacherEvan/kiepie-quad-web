@@ -1,0 +1,65 @@
+'use strict';
+
+const { assertPayMatches, parseReference } = require('../lib/pricing.js');
+const { badRequest, clientIp, logLine, rateLimit, readJsonBody, sendJson } = require('../lib/http.js');
+const SECRET = () => process.env.PAYSTACK_SECRET_KEY || '';
+
+module.exports = async (req, res) => {
+	if (req.method !== 'POST') {
+		res.statusCode = 405;
+		res.setHeader('Allow', 'POST');
+		res.end();
+		return;
+	}
+	if (!SECRET()) {
+		sendJson(res, 503, { ok: false, error: 'Verification unavailable' });
+		return;
+	}
+	if (!rateLimit(clientIp(req), 'verify', 60, 60_000)) {
+		sendJson(res, 429, { ok: false, error: 'Slow down and try again shortly.' });
+		return;
+	}
+
+	let body;
+	try {
+		body = await readJsonBody(req, 1024);
+	} catch (_e) {
+		badRequest(res, 'Bad request body');
+		return;
+	}
+
+	// The reference travels in the POST body, never the URL — it is the plain
+	// bearer token for this purchase.
+	const order = parseReference(String(body.reference || ''));
+	if (!order) {
+		sendJson(res, 200, { ok: true, valid: false });
+		return;
+	}
+
+	const { paystackFetch } = require('../lib/http.js');
+	let tx = null;
+	try {
+		const r = await paystackFetch('/transaction/verify/' + encodeURIComponent(body.reference), SECRET());
+		const j = await r.json();
+		tx = j && j.status === true ? j.data : null;
+	} catch (e) {
+		logLine('verify_error', { kind: e.name });
+		sendJson(res, 502, { ok: false, error: 'Verification is temporarily unavailable' });
+		return;
+	}
+
+	if (!tx) {
+		sendJson(res, 200, { ok: true, valid: false });
+		return;
+	}
+
+	// ONE shared assertion, straight from the constants — status + amount + currency.
+	const valid = assertPayMatches(order.product, order.currency, tx);
+	logLine('verified', { product: order.product, currency: order.currency, valid });
+	sendJson(res, 200, {
+		ok: true,
+		valid,
+		product: valid ? order.product : null,
+		vehicle: valid ? require('../lib/pricing.js').PRODUCTS[order.product].vehicle : null,
+	});
+};
