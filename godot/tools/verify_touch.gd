@@ -182,6 +182,38 @@ func _initialize() -> void:
 	await process_frame
 	_check(not Input.is_action_pressed("move_back"), "left-pad release drops reverse")
 
+	# ---- P1-1: flip_controls swaps SCREEN ANCHORS only, never the pad scripts
+	if settings_node != null:
+		settings_node.call("set_value", "controls", "flip_controls", true)
+		await process_frame
+		var fsteer := layer.get_node_or_null("AnalogSteer") as Control
+		var fdrive := layer.get_node_or_null("AnalogDrive") as Control
+		_check(fsteer != null and fdrive != null, "P1-1: both pads survive flip")
+		if fsteer != null and fdrive != null:
+			_check(fsteer.get_global_rect().get_center().x > fdrive.get_global_rect().get_center().x,
+					"P1-1: flip puts the steer pad to the right of the D-pad")
+			var ss: Resource = fsteer.get_script()
+			var ds: Resource = fdrive.get_script()
+			_check(ss != null and str(ss.resource_path).ends_with("AnalogSteer.gd"),
+					"P1-1: flipped steer pad still runs AnalogSteer.gd")
+			_check(ds != null and str(ds.resource_path).ends_with("AnalogDrive.gd"),
+					"P1-1: flipped D-pad still runs AnalogDrive.gd")
+		# Gestures keep their semantics even against the swapped rects.
+		_touch(20, _steer_at(layer, 0.0, 0.0), true)
+		await process_frame
+		_check(Input.is_action_pressed("move_forward"), "P1-1: flipped steer pad still holds gas")
+		_touch(20, _steer_at(layer, 0.0, 0.0), false)
+		await process_frame
+		_touch(21, _drive_at(layer, 0.0, 1.0), true)
+		await process_frame
+		_check(_fire_held(layer), "P1-1: flipped D-pad UP still fires")
+		_touch(21, _drive_at(layer, 0.0, 1.0), false)
+		await process_frame
+		settings_node.call("set_value", "controls", "flip_controls", false)
+		await process_frame
+		_check(layer.get_node_or_null("AnalogSteer") != null and layer.get_node_or_null("AnalogDrive") != null,
+				"P1-1: live toggle back to unflipped keeps both pads")
+
 	# ---- a keyboard-held action must never be wiped by the overlay
 	Input.action_press("steer_left")
 	for i in range(3):

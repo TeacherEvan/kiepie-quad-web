@@ -64,7 +64,7 @@ var _drive_pad: Control = null
 var _touch_toggle: Button
 var _force := false
 var _overlay_active := false
-var _flip := false  # when true, left/right pad roles are swapped
+var _flip := false  # when true, the two pads swap screen anchors only
 
 
 func _init() -> void:
@@ -83,16 +83,13 @@ func _ready() -> void:
 	_touch_toggle = get_node_or_null("BtnTouchToggle") as Button
 	if _touch_toggle:
 		_touch_toggle.pressed.connect(_on_toggle)
-	# When flipped, the LEFT pad is the D-pad (fire/dodge/swap) and RIGHT
-	# pad is the driving pad (gas/steer/turbo/reverse).
-	var driving_script := ANALOG if not _flip else DRIVE
-	var driving_name := "AnalogSteer" if not _flip else "AnalogDrive"
-	var dpad_script := DRIVE if not _flip else ANALOG
-	var dpad_name := "AnalogDrive" if not _flip else "AnalogSteer"
-	# Left pad (anchored left).
+	# flip_controls swaps SCREEN ANCHORS only: the left capsule always runs
+	# AnalogSteer.gd and the right D-pad always runs AnalogDrive.gd. Swapping
+	# the scripts instead makes each gesture write properties the other script
+	# does not have (float(null) in the knob updater).
 	_analog_pad = Control.new()
-	_analog_pad.name = driving_name if not _flip else dpad_name
-	_analog_pad.set_script(load(driving_script if not _flip else dpad_script))
+	_analog_pad.name = "AnalogSteer"
+	_analog_pad.set_script(load(ANALOG))
 	_analog_pad.anchor_left = 0.0
 	_analog_pad.anchor_right = 0.0
 	_analog_pad.anchor_top = 1.0
@@ -104,8 +101,8 @@ func _ready() -> void:
 	add_child(_analog_pad)
 	# Right pad (anchored right).
 	_drive_pad = Control.new()
-	_drive_pad.name = dpad_name if not _flip else driving_name
-	_drive_pad.set_script(load(dpad_script if not _flip else driving_script))
+	_drive_pad.name = "AnalogDrive"
+	_drive_pad.set_script(load(DRIVE))
 	_drive_pad.anchor_left = 1.0
 	_drive_pad.anchor_right = 1.0
 	_drive_pad.anchor_top = 1.0
@@ -217,87 +214,48 @@ func _track_latest(pointer: int, is_touch: bool, touch_slot: String, mouse_slot:
 
 func _on_pointer_down(pointer: int, at: Vector2) -> void:
 	var is_touch := pointer != EMULATED_MOUSE
-	if _flip:
-		# Flipped: right pad is driving, left pad is D-pad
-		if _drive_rect().has_point(at):
-			_drive[pointer] = _drive_value(at)
-			_track_latest(pointer, is_touch, "_drive_latest", "_drive_mouse_latest")
-			_sync_drive()
-			return
-		if _analog_rect().has_point(at):
-			_analog[pointer] = _analog_value(at)
-			_track_latest(pointer, is_touch, "_analog_latest", "_analog_mouse_latest")
-			_sync_analog()
-			return
-	else:
-		# Normal: left pad is driving, right pad is D-pad
-		if _analog_rect().has_point(at):
-			_analog[pointer] = _analog_value(at)
-			_track_latest(pointer, is_touch, "_analog_latest", "_analog_mouse_latest")
-			_sync_analog()
-			return
-		if _drive_rect().has_point(at):
-			_drive[pointer] = _drive_value(at)
-			_track_latest(pointer, is_touch, "_drive_latest", "_drive_mouse_latest")
-			_sync_drive()
-			return
+	if _analog_rect().has_point(at):
+		_analog[pointer] = _analog_value(at)
+		_track_latest(pointer, is_touch, "_analog_latest", "_analog_mouse_latest")
+		_sync_analog()
+		return
+	if _drive_rect().has_point(at):
+		_drive[pointer] = _drive_value(at)
+		_track_latest(pointer, is_touch, "_drive_latest", "_drive_mouse_latest")
+		_sync_drive()
 
 
 func _on_pointer_move(pointer: int, at: Vector2) -> void:
 	# Deadzone-resistant tracking: the knob stays live under the thumb even if
-	# the finger wanders outside the pad rect.
-	# When flipped, _analog holds D-pad pointers and _drive holds driving pointers.
+	# the finger wanders outside the pad rect. Pointer maps are semantic and
+	# never swap when the screen anchors flip.
 	if _analog.has(pointer):
-		if _flip:
-			_analog[pointer] = _drive_value(at)
-			_sync_drive()
-		else:
-			_analog[pointer] = _analog_value(at)
-			_sync_analog()
+		_analog[pointer] = _analog_value(at)
+		_sync_analog()
 		return
 	if _drive.has(pointer):
-		if _flip:
-			_drive[pointer] = _analog_value(at)
-			_sync_analog()
-		else:
-			_drive[pointer] = _drive_value(at)
-			_sync_drive()
+		_drive[pointer] = _drive_value(at)
+		_sync_drive()
 
 
 func _on_pointer_up(pointer: int, _at: Vector2) -> void:
 	# A pointer can only own one pad; release each map independently. Under
 	# paired touch->mouse emulation the shared MOUSE_POINTER may be the owning
 	# pointer, so its release must always land here too.
-	# When flipped, _analog holds D-pad pointers (latest in _analog_latest/_analog_mouse_latest)
-	# and _drive holds driving pointers (latest in _drive_latest/_drive_mouse_latest).
 	if _analog.has(pointer):
 		_analog.erase(pointer)
-		if not _flip:
-			if _analog_latest == pointer:
-				_analog_latest = _fallback_touch(_analog)
-			if _analog_mouse_latest == pointer:
-				_analog_mouse_latest = -1
-			_sync_analog()
-		else:
-			if _drive_latest == pointer:
-				_drive_latest = _fallback_touch(_analog)
-			if _drive_mouse_latest == pointer:
-				_drive_mouse_latest = -1
-			_sync_drive()
+		if _analog_latest == pointer:
+			_analog_latest = _fallback_touch(_analog)
+		if _analog_mouse_latest == pointer:
+			_analog_mouse_latest = -1
+		_sync_analog()
 	if _drive.has(pointer):
 		_drive.erase(pointer)
-		if not _flip:
-			if _drive_latest == pointer:
-				_drive_latest = _fallback_touch(_drive)
-			if _drive_mouse_latest == pointer:
-				_drive_mouse_latest = -1
-			_sync_drive()
-		else:
-			if _analog_latest == pointer:
-				_analog_latest = _fallback_touch(_drive)
-			if _analog_mouse_latest == pointer:
-				_analog_mouse_latest = -1
-			_sync_analog()
+		if _drive_latest == pointer:
+			_drive_latest = _fallback_touch(_drive)
+		if _drive_mouse_latest == pointer:
+			_drive_mouse_latest = -1
+		_sync_drive()
 
 
 func _fallback_touch(entries: Dictionary) -> int:
@@ -337,9 +295,8 @@ static func _curve(t: float) -> float:
 	return signf(t) * a * a * (3.0 - 2.0 * a)
 
 func _process(_delta: float) -> void:
-	# When flipped, _analog holds D-pad pointers and _drive holds driving pointers.
-	var driving_dict := _drive if _flip else _analog
-	var dpad_dict := _analog if _flip else _drive
+	var driving_dict := _analog
+	var dpad_dict := _drive
 	var driving_active := _analog_turbo or _analog_reverse or _analog_gas or _analog_side != 0
 	var dpad_active := _drive_fire or _drive_weapon_switch or _drive_dodge != 0
 	if not driving_dict.is_empty() or driving_active:
@@ -361,9 +318,9 @@ func _sync_analog() -> void:
 	# with gas held that made Input.get_axis(move_back, move_forward) resolve to
 	# zero and stall the bike mid-maneuver (audit INP-3).
 	var sources: Array = []
-	var driving_dict := _drive if _flip else _analog
-	var driving_latest := _drive_latest if _flip else _analog_latest
-	var driving_mouse_latest := _drive_mouse_latest if _flip else _analog_mouse_latest
+	var driving_dict := _analog
+	var driving_latest := _analog_latest
+	var driving_mouse_latest := _analog_mouse_latest
 	var primary := _primary(driving_dict, driving_latest, driving_mouse_latest)
 	if primary >= 0:
 		sources.append(primary)
@@ -416,11 +373,7 @@ func _sync_analog() -> void:
 			_drop("move_forward")
 	var display_turbo := maxf(0.0, best_forward) if not sources.is_empty() else 0.0
 	var display_reverse := maxf(0.0, -best_backward) if not sources.is_empty() else 0.0
-	# When flipped, the driving pad is on the RIGHT (_drive_pad), D-pad on LEFT (_analog_pad)
-	if _flip:
-		_update_pad_knob_right(steer, display_turbo, _analog_turbo, display_reverse, _analog_reverse, want_gas)
-	else:
-		_update_pad_knob(steer, display_turbo, _analog_turbo, display_reverse, _analog_reverse, want_gas)
+	_update_pad_knob(steer, display_turbo, _analog_turbo, display_reverse, _analog_reverse, want_gas)
 
 
 func _sync_drive() -> void:
@@ -428,9 +381,9 @@ func _sync_drive() -> void:
 	# a dodge cartwheel. The newest pad pointer owns the deflection so a
 	# paired emulated mouse can't double-trigger an edge.
 	var sources: Array = []
-	var dpad_dict := _analog if _flip else _drive
-	var dpad_latest := _analog_latest if _flip else _drive_latest
-	var dpad_mouse_latest := _analog_mouse_latest if _flip else _drive_mouse_latest
+	var dpad_dict := _drive
+	var dpad_latest := _drive_latest
+	var dpad_mouse_latest := _drive_mouse_latest
 	var primary := _primary(dpad_dict, dpad_latest, dpad_mouse_latest)
 	if primary >= 0:
 		sources.append(primary)
@@ -495,15 +448,9 @@ func _sync_drive() -> void:
 			_hold("dodge_right")
 		_drive_dodge = dodge_dir
 
-	# When flipped, the D-pad is on the LEFT (_analog_pad), driving pad on RIGHT (_drive_pad)
-	if _flip:
-		_update_drive_pad_left(target, maxf(0.0, best_up) if not sources.is_empty() else 0.0,
-				_drive_fire, dodge_dir == -1, dodge_dir == 1,
-				maxf(0.0, -best_down) if not sources.is_empty() else 0.0, _drive_weapon_switch)
-	else:
-		_update_drive_pad(target, maxf(0.0, best_up) if not sources.is_empty() else 0.0,
-				_drive_fire, dodge_dir == -1, dodge_dir == 1,
-				maxf(0.0, -best_down) if not sources.is_empty() else 0.0, _drive_weapon_switch)
+	_update_drive_pad(target, maxf(0.0, best_up) if not sources.is_empty() else 0.0,
+			_drive_fire, dodge_dir == -1, dodge_dir == 1,
+			maxf(0.0, -best_down) if not sources.is_empty() else 0.0, _drive_weapon_switch)
 
 
 func _update_drive_pad(steer: float, fire_val: float, fire_on: bool,
@@ -589,66 +536,6 @@ func _update_pad_knob(steer: float, turbo_val: float = 0.0, turbo_on: bool = fal
 		_analog_pad.queue_redraw()
 
 
-func _update_pad_knob_right(steer: float, turbo_val: float = 0.0, turbo_on: bool = false,
-		rev_val: float = 0.0, rev_on: bool = false, gas_on: bool = false) -> void:
-	# Updates the RIGHT pad (_drive_pad) as the driving pad when flipped.
-	if _drive_pad == null:
-		return
-	var changed := false
-	if not is_equal_approx(_drive_pad.get("value"), steer):
-		_drive_pad.set("value", steer)
-		changed = true
-	if not is_equal_approx(_drive_pad.get("turbo_value"), turbo_val):
-		_drive_pad.set("turbo_value", turbo_val)
-		changed = true
-	if bool(_drive_pad.get("turbo_active")) != turbo_on:
-		_drive_pad.set("turbo_active", turbo_on)
-		changed = true
-	if not is_equal_approx(_drive_pad.get("reverse_value"), rev_val):
-		_drive_pad.set("reverse_value", rev_val)
-		changed = true
-	if bool(_drive_pad.get("reverse_active")) != rev_on:
-		_drive_pad.set("reverse_active", rev_on)
-		changed = true
-	if bool(_drive_pad.get("gas_active")) != gas_on:
-		_drive_pad.set("gas_active", gas_on)
-		changed = true
-	if changed:
-		_drive_pad.queue_redraw()
-
-
-func _update_drive_pad_left(steer: float, fire_val: float, fire_on: bool,
-		left_on: bool, right_on: bool,
-		swap_val: float = 0.0, swap_on: bool = false) -> void:
-	# Updates the LEFT pad (_analog_pad) as the D-pad when flipped.
-	if _analog_pad == null:
-		return
-	var changed := false
-	if not is_equal_approx(float(_analog_pad.get("value")), steer):
-		_analog_pad.set("value", steer)
-		changed = true
-	if not is_equal_approx(float(_analog_pad.get("fire_value")), fire_val):
-		_analog_pad.set("fire_value", fire_val)
-		changed = true
-	if bool(_analog_pad.get("fire_active")) != fire_on:
-		_analog_pad.set("fire_active", fire_on)
-		changed = true
-	if not is_equal_approx(float(_analog_pad.get("swap_value")), swap_val):
-		_analog_pad.set("swap_value", swap_val)
-		changed = true
-	if bool(_analog_pad.get("swap_active")) != swap_on:
-		_analog_pad.set("swap_active", swap_on)
-		changed = true
-	if bool(_analog_pad.get("dodge_left_active")) != left_on:
-		_analog_pad.set("dodge_left_active", left_on)
-		changed = true
-	if bool(_analog_pad.get("dodge_right_active")) != right_on:
-		_analog_pad.set("dodge_right_active", right_on)
-		changed = true
-	if changed:
-		_analog_pad.queue_redraw()
-
-
 func _apply_visibility() -> void:
 	# The layer itself always stays visible (it hosts the always-on TOUCH
 	# toggle); only the two pads come and go with touch auto-detect or the
@@ -663,12 +550,8 @@ func _apply_visibility() -> void:
 	if not show_drive:
 		_release_all()
 		_release_analog_side()
-		if _flip:
-			_update_pad_knob_right(0.0, 0.0, false, 0.0, false, false)
-			_update_drive_pad_left(0.0, 0.0, false, false, false)
-		else:
-			_update_pad_knob(0.0, 0.0, false, 0.0, false, false)
-			_update_drive_pad(0.0, 0.0, false, false, false)
+		_update_pad_knob(0.0, 0.0, false, 0.0, false, false)
+		_update_drive_pad(0.0, 0.0, false, false, false)
 
 func _on_toggle() -> void:
 	Sfx.play_ui("ui_click")
@@ -710,12 +593,8 @@ func _notification(what: int) -> void:
 	if what == Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		_release_all()
 		_release_analog_side()
-		if _flip:
-			_update_pad_knob_right(0.0, 0.0, false, 0.0, false, false)
-			_update_drive_pad_left(0.0, 0.0, false, false, false)
-		else:
-			_update_pad_knob(0.0, 0.0, false, 0.0, false, false)
-			_update_drive_pad(0.0, 0.0, false, false, false)
+		_update_pad_knob(0.0, 0.0, false, 0.0, false, false)
+		_update_drive_pad(0.0, 0.0, false, false, false)
 
 func _exit_tree() -> void:
 	if get_viewport() != null and get_viewport().size_changed.is_connected(_relayout):
@@ -761,31 +640,44 @@ func _relayout() -> void:
 		return
 	var in_arena := get_node_or_null("../HUD/ScoreToggle") != null
 	# The dodge_size setting scales the D-pad (fire/dodge/swap zones).
-	# When flipped, the D-pad is on the LEFT (_analog_pad), otherwise on the RIGHT (_drive_pad).
+	# Pads keep their scripts and pointer maps; only the screen side changes.
 	var pad_scale := clampf(float(Settings.get_value("controls", "dodge_size", 1.0)), 0.7, 1.6)
-	var dpad_pad := _analog_pad if _flip else _drive_pad
-	var drive_pad := _drive_pad if _flip else _analog_pad
+	var steer_pad := _analog_pad
+	var dpad_pad := _drive_pad
+	var steer_left := not _flip
 
 	if vp.x < 700.0:
 		# Narrow / Portrait (e.g. 390x844): left pad, right pad.
 		var pad_w := clampf(vp.x * 0.44, 168.0, 250.0)
-		_set_rect(drive_pad, 10.0, -140.0, 10.0 + pad_w, -20.0, 0.0)
 		var max_rw := maxf(110.0, vp.x - 10.0 - pad_w - 16.0 - 14.0)
 		var rw := clampf(148.0 * pad_scale, 110.0, minf(210.0, max_rw))
 		var rh := clampf(148.0 * pad_scale, 110.0, 210.0)
-		_set_rect(dpad_pad, -14.0 - rw, -16.0 - rh, -14.0, -16.0, 1.0)
+		if steer_left:
+			_set_rect(steer_pad, 10.0, -140.0, 10.0 + pad_w, -20.0, 0.0)
+			_set_rect(dpad_pad, -14.0 - rw, -16.0 - rh, -14.0, -16.0, 1.0)
+		else:
+			_set_rect(dpad_pad, 10.0, -16.0 - rh, 10.0 + rw, -16.0, 0.0)
+			_set_rect(steer_pad, -10.0 - pad_w, -140.0, -10.0, -20.0, 1.0)
 	elif vp.y < 520.0:
 		# Mobile Landscape (e.g. 844x390): keep both pads above the hint strip.
-		_set_rect(drive_pad, 12.0, -118.0, 252.0, -14.0, 0.0)
 		var rw := clampf(128.0 * pad_scale, 100.0, 170.0)
 		var rh := clampf(114.0 * pad_scale, 96.0, 150.0)
-		_set_rect(dpad_pad, -12.0 - rw, -12.0 - rh, -12.0, -12.0, 1.0)
+		if steer_left:
+			_set_rect(steer_pad, 12.0, -118.0, 252.0, -14.0, 0.0)
+			_set_rect(dpad_pad, -12.0 - rw, -12.0 - rh, -12.0, -12.0, 1.0)
+		else:
+			_set_rect(dpad_pad, 12.0, -12.0 - rh, 12.0 + rw, -12.0, 0.0)
+			_set_rect(steer_pad, -252.0, -118.0, -12.0, -14.0, 1.0)
 	else:
 		# Standard (e.g. 1280x720): clear the Web shell's bottom-left desktop hint strip.
-		_set_rect(drive_pad, 12.0, -196.0, 312.0, -56.0, 0.0)
 		var rw := clampf(158.0 * pad_scale, 112.0, 210.0)
 		var rh := clampf(158.0 * pad_scale, 112.0, 210.0)
-		_set_rect(dpad_pad, -14.0 - rw, -14.0 - rh, -14.0, -14.0, 1.0)
+		if steer_left:
+			_set_rect(steer_pad, 12.0, -196.0, 312.0, -56.0, 0.0)
+			_set_rect(dpad_pad, -14.0 - rw, -14.0 - rh, -14.0, -14.0, 1.0)
+		else:
+			_set_rect(dpad_pad, 12.0, -14.0 - rh, 12.0 + rw, -14.0, 0.0)
+			_set_rect(steer_pad, -312.0, -196.0, -12.0, -56.0, 1.0)
 
 	if _touch_toggle != null and in_arena:
 		_touch_toggle.anchor_left = 1.0
