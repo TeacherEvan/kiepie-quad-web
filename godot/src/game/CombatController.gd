@@ -129,8 +129,6 @@ func _exit_tree() -> void:
 	# Free of the hitstop leaves: force time_scale back to 1.0 so nothing
 	# lingers after this tree unloads.
 	KT.reset_hitstop()
-	if Match != null and Match.self_respawn_at.is_connected(_on_server_respawn):
-		Match.self_respawn_at.disconnect(_on_server_respawn)
 	if _fx_holder != null and is_instance_valid(_fx_holder):
 		_fx_holder.queue_free()
 	_fx_holder = null
@@ -263,13 +261,6 @@ func _die(by: String) -> void:
 	if ep is AudioStreamPlayer3D:
 		(ep as AudioStreamPlayer3D).stream_paused = true
 	_respawn_at = Time.get_ticks_msec() / 1000.0 + Match.respawn_delay()
-	if not Match.self_respawn_at.is_connected(_on_server_respawn):
-		Match.self_respawn_at.connect(_on_server_respawn, CONNECT_ONE_SHOT)
-
-
-func _on_server_respawn(_seconds: float) -> void:
-	# server confirms the delay; keep the local timer but never shorten it
-	pass
 
 
 func _respawn() -> void:
@@ -358,8 +349,6 @@ func reset_state() -> void:
 	## Restores health/visibility when restarting TestRide manually (RestartBtn / R).
 	if bike == null:
 		return
-	if Match.self_respawn_at.is_connected(_on_server_respawn):
-		Match.self_respawn_at.disconnect(_on_server_respawn)
 	bike.collision_layer = 0
 	bike.collision_mask = 0
 	_rapid_until = 0.0
@@ -486,7 +475,7 @@ func _note_local_damage_shown(target_id: String) -> void:
 		net.call("note_local_damage_shown", target_id)
 
 
-func _on_projectile_hit(collider: Object, point: Vector3, projectile: Node) -> void:
+func _on_projectile_hit(collider: Object, point: Vector3, projectile: Node, is_direct: bool = false) -> void:
 	if collider == null or projectile == null:
 		return
 	var owner_id := str(projectile.get("owner_id"))
@@ -529,4 +518,7 @@ func _on_projectile_hit(collider: Object, point: Vector3, projectile: Node) -> v
 				float(projectile.get("damage")), Color(1.0, 0.88, 0.26))
 		_note_local_damage_shown(target_id)
 	elif target_id == Supabase.user_id:
-		take_damage(float(projectile.get("damage")), owner_id, point, token)
+		# Local player hit: skip damage if this is a direct horn beam hit
+		# (HornBeam will call take_lethal_hit separately).
+		if not is_direct:
+			take_damage(float(projectile.get("damage")), owner_id, point, token)

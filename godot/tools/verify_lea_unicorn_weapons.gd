@@ -17,6 +17,7 @@ var _had_cfg := false
 var _prior_user_id: Variant
 var _prior_reduced: Variant
 var _beam_hits: Array = []
+var _beam_direct: Array = []
 var _bolt_hits: Array = []
 var _owner_bike: Node3D = null
 
@@ -25,8 +26,9 @@ func _on_bolt_hit(target: Node, _point: Vector3, _proj: Node) -> void:
 	_bolt_hits.append(target)
 
 
-func _on_beam_hit(target: Node, _point: Vector3, _proj: Node) -> void:
+func _on_beam_hit(target: Node, _point: Vector3, _proj: Node, is_direct: bool = false) -> void:
 	_beam_hits.append(target)
+	_beam_direct.append(is_direct)
 
 
 class LethalSink extends Node:
@@ -249,6 +251,8 @@ func _run() -> void:
 				and str(sink.calls[0].get("token", "")) == "beam-tok:vlea-weapons-gate",
 				"horn beam lethally hits a rider on the line with a victim sub-token")
 		_check(_beam_hits.size() >= 2, "horn beam invokes on_hit for every rider on the line")
+		_check(_beam_direct.size() == _beam_hits.size() and _beam_direct.count(true) == 1,
+				"horn beam marks exactly one direct lethal hit (no double-hit)")
 		_check(second_sink.calls.is_empty(),
 				"only the first rider on the beam line is a lethal direct hit")
 		if is_instance_valid(beam):

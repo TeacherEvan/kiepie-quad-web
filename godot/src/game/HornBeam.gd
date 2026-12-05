@@ -335,16 +335,19 @@ func _apply_hit(collider: Node, point: Vector3, is_direct: bool) -> void:
 		var vv: Variant = collider.get("player_id")
 		target_id = str(vv) if vv != null else ""
 	token = ("%s:v%s" % [_base_token, target_id]) if (_base_token != "" and target_id != "") else _base_token
-	if on_hit.is_valid():
-		on_hit.call(collider, point, self)
-	token = _base_token
 	# Fail-closed victim authority, identical to CombatAoe.apply_lethal_blast:
 	# only THIS client's own bike may be killed from a direct-hit ray. A remote
 	# proxy never receives a lethal call from the shooter's client, even if it
 	# later gains a controller-like child.
 	var local_uid := str(Supabase.user_id) if Supabase != null else ""
-	if is_direct and collider != owner_node and target_id != "" and local_uid != "" \
-			and target_id == local_uid:
+	var is_lethal_direct := is_direct and collider != owner_node and target_id != "" and local_uid != "" \
+			and target_id == local_uid
+	if is_lethal_direct:
+		# Lethal direct hit: call on_hit with is_direct=true so callback can
+		# choose to skip damage (CombatController will call take_lethal_hit
+		# separately). Then invoke take_lethal_hit for the true kill.
+		if on_hit.is_valid():
+			on_hit.call(collider, point, self, true)
 		var controller: Node = collider.get_node_or_null("CombatController")
 		if controller == null or not controller.has_method("take_lethal_hit"):
 			for child in collider.get_children():
@@ -354,6 +357,10 @@ func _apply_hit(collider: Node, point: Vector3, is_direct: bool) -> void:
 		if controller != null and controller.has_method("take_lethal_hit"):
 			var lethal_tok := ("%s:v%s" % [_base_token, target_id]) if _base_token != "" else ""
 			controller.call("take_lethal_hit", owner_id, point, lethal_tok)
+	else:
+		# Non-lethal hit: normal damage path.
+		if on_hit.is_valid():
+			on_hit.call(collider, point, self, false)
 	if collider.is_in_group("destructible"):
 		if collider.has_method("smash"):
 			collider.call("smash", _direction * 16.0)
@@ -363,6 +370,7 @@ func _apply_hit(collider: Node, point: Vector3, is_direct: bool) -> void:
 			fx = get_tree().current_scene as Node3D
 		if fx != null:
 			VFX.impact(fx, point, hit_color, _direction, "metal")
+	token = _base_token
 
 
 func _finish() -> void:
