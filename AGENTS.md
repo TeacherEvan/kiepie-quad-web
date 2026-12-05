@@ -83,10 +83,10 @@ godot-4.3 --headless --path godot --export-release "Web" "$PWD/web/index.html"
 - `gdlint` / `gdtoolkit` are **not installed** in this environment — do not rely on them.
   `godot-4.3 --check-only --script <file>` reports false "Identifier not found" for autoloads;
   use `tools/_check_scripts.gd` instead.
-- `run_gates.sh` runs **33 gates**: truth, stability, touch, features, smash_impact, diag2,
+- `run_gates.sh` runs **35 gates**: truth, stability, touch, features, smash_impact, diag2,
   cannons, settings, match_rules, combat, kill_flow, appeal, accessibility, talo_backend,
   audit_regressions, controls, dodge, rollover, vfx, practice, multiplayer, pogo, aston, evan, evan_weapons, lea, lea_weapons, deathrace, check_scripts + `touch_multitouch` (runs under xvfb, not headless —
-  synthesized touch needs a real window) + GdUnit4 + `scene_sync` (tracked `.tscn` must equal
+  synthesized touch needs a real window) + GdUnit4 + `paystack_node` (`node --test api/tests/paystack.test.mjs`) + `scene_sync` (tracked `.tscn` must equal
   the builders' output modulo resource-id churn; hand edits to generated scenes fail loudly) + `web_hygiene` (`check_web_hygiene.py`). `audit_regressions` locks the surgical-audit
   defects: forged `state` events, 3-stop VFX gradients, exhaust axis, malformed shot arrays and
   `respawn_at` as a future deadline. `settings` locks `Settings` v2 defaults (`video/fullscreen = true`),
@@ -146,6 +146,36 @@ godot-4.3 --headless --path godot --export-release "Web" "$PWD/web/index.html"
   before using it, but generate geometry through `src/` scripts. A GUI
   `read_factory_settings(use_empty=True)` unloads the add-on.
 
+## Payment / paywall invariants (added 2026-12-04)
+
+- `api/` is the Node.js Vercel payment surface; `pay/` are the two server-priced HTML pages.
+  `api/lib/pricing.cjs` is the **single source of truth** for product ids, vehicle mapping,
+  prices and the `kp-<product>-<currency>-<uuid>` reference grammar — never hardcode amounts
+  in `MainMenu.gd` or `pay/*.html`. `verify_payment_pricing.gd` greps these constants and
+  `api/tests/paystack.test.mjs` (`node --test`, zero deps) exercises the runtime behavior.
+- Vercel pre-parses `req.body` before legacy `(req,res)` handlers: `api/lib/http.cjs`
+  `readJsonBody()` must inspect `req.body` first and only fall back to stream reading when it
+  is undefined and `!req.readableEnded` (a bare `req.on('data')` hangs to a 504).
+  `clientIp()` must prefer `x-real-ip` / `x-vercel-forwarded-for` over spoofable
+  `x-forwarded-for[0]`; `rateLimit()` sweeps expired/empty buckets and caps the Map;
+  `siteOrigin()` must not trust `x-forwarded-host`.
+- `api/paystack/webhook.js` is a **pure CommonJS Vercel `(req,res)` handler** with
+  `config = { api: { bodyParser: false } }`, length-checked HMAC-SHA512, `body.data.reference`
+  and an event allowlist. It is log-only: no `/tmp` tombstone, no cross-Lambda revocation claim.
+  Refund state (plan O8) stays deferred until a KV/DB store exists. `config.js` must never
+  serialize `KIEPIE_WEBHOOK_URL`.
+- `MainMenu.gd` pays through an explicit `PayState` FSM (`_pay_handle_result()` is the testable
+  seam). The `kiepie_pending_payment` localStorage receipt is removed **only after** GDScript
+  persists the unlock — never on a transient 502 — and `_pay_open_checkout(pid)` forwards `?p=`.
+  `pay/start.html` uses `heart(it, id)` (config products have no `.id`) and `role="radiogroup"`.
+- The single root `/(.*)` CSP in `vercel.json` must keep `'unsafe-inline'`, `'wasm-unsafe-eval'`
+  and `https://api.trytalo.com` / `wss://api.trytalo.com`; `check_web_hygiene.py` merges
+  duplicate `/(.*)` rules and asserts these. The service worker must bypass `/api/` and `/pay/`
+  (never serve cached `index.html` for `/pay/callback.html`).
+- `controls/flip_controls` swaps only the touch pads' screen anchors — the left capsule always
+  runs `AnalogSteer.gd`, the right D-pad always `AnalogDrive.gd`. `video/max_fps = 0` is Godot's
+  uncapped sentinel and must write `Engine.max_fps = 0` (never skipped by `if fps > 0`).
+
 ## Deploy / Web gotchas
 
 - Pushes to `main` DO auto-deploy (verified 2026-11-18: each merge to `main` triggered a
@@ -169,7 +199,7 @@ godot-4.3 --headless --path godot --export-release "Web" "$PWD/web/index.html"
   **outside** `godot/` so the pck stays small — do not move those files into `godot/assets/`.
   (`window.__kiepieSetFullscreen`) that `Settings.gd` drives via `JavaScriptBridge` on Web
   (fullscreen is now default-on; `Settings` schema v2 migrates v1 configs) — don't clobber it
-  when editing the preset. Expect root `index.pck` ≈ **4.5–4.7 MiB** (after Evan's biomechanical running GLB + Lea Unicorn's non-Draco GLB) (`web-assets/kiepie-quad-splash.mp4` ≈ **2.44 MiB** and `web-assets/kiepie-quad-splash-portrait.mp4` ≈ **1.92 MiB**, 15-second editions; ≈ **4.35 MiB** combined, mixed with `assets/splash_electric_guitar.wav`); `deploy_web.sh` aborts above **5.0 MiB** (raised from 4.5 MiB on 2026-11-25),
+  when editing the preset. Expect root `index.pck` ≈ **4.86 MiB (5,093,792 bytes)** — only ~149 KB of headroom under the 5.0 MiB abort (after Evan's biomechanical running GLB + Lea Unicorn's non-Draco GLB) (`web-assets/kiepie-quad-splash.mp4` ≈ **2.44 MiB** and `web-assets/kiepie-quad-splash-portrait.mp4` ≈ **1.92 MiB**, 15-second editions; ≈ **4.35 MiB** combined, mixed with `assets/splash_electric_guitar.wav`); `deploy_web.sh` aborts above **5.0 MiB** (raised from 4.5 MiB on 2026-11-25),
   so check the printed size after adding assets (and update the script's expected-size note if it changes).
   Root `.vercelignore` uses a strict allowlist (`*`, `!index.*`, `!favicon.ico`, `!web-assets/`,
   `!web-assets/**`) so only Web runtime assets ship to Vercel (never `docs/`, `src/`, `godot/`,

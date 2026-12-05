@@ -4,7 +4,13 @@ Concrete done-vs-pending ledger. Companion to [project-plan.md](project-plan.md)
 navigation in [index.md](index.md). Statuses are evidence-backed: commit hashes,
 gate names, or live checks — not assumptions.
 
-**Last verified:** 2026-11-26 — full gate suite **33/33** green (`scene_sync OK`, `web_hygiene OK`, `_check_scripts.gd` 55/55 clean, `gdunit` 6/6, `touch_multitouch` xvfb 0 failures) covering Lea Unicorn AAA equine sculpt & supernova `UnicornBoom`, Mobile 60fps sky-only disappearing-visuals fix, and Swarm Surgical Audit P2 + P3 remediation.
+**Last verified:** 2026-12-05 — full gate suite **35/35** green (`scene_sync OK`, `web_hygiene OK`, `payment_pricing OK`, `touch_multitouch` xvfb 0 failures, `gdunit` 6/6), `node --test api/tests/paystack.test.mjs` **14/14**, `check_web_hygiene.py OK`; payment surface is CommonJS (`api/lib/{pricing,http}.cjs`, `api/paystack/*.cjs`) and `flip_controls` swaps screen anchors only.
+
+## 2026-12-05 — Gate-suite recovery after the payment CJS conversion
+
+- **Root causes:** a bulk protocol-version edit replaced 24 wire payloads with `{"v": "3"}` in `verify_talo_backend.gd` (parse error at L138), `verify_audit_regressions.gd` and `verify_multiplayer.gd`; `verify_payment_pricing.gd` still read `api/lib/pricing.js` after the `.cjs` rename; the new flip assertions exposed that `TouchControls.gd` swapped pad *scripts* (writing drive-only properties onto `AnalogSteer.gd` → `float(null)`); `verify_lea_unicorn_weapons.gd::_on_beam_hit` still had 3 args after `HornBeam.gd` added the `is_direct` flag.
+- **Fix:** restored every envelope with its original `k`/`p` payload plus `"v": "3"`; made `flip_controls` anchor-only (semantic pads keep `AnalogSteer.gd`/`AnalogDrive.gd`, pointer maps never swap, duplicated knob helpers deleted — 60 LOC removed); updated the CJS path; updated the beam callback and added an exact-one-direct-hit assertion.
+- **Evidence:** `bash godot/tools/run_gates.sh --no-build` → `GATE SUITE: PASS — all 35 gates green`; `node --test api/tests/paystack.test.mjs` → 14/14; `python3 -B godot/tools/check_web_hygiene.py` → `web_hygiene OK`.
 
 ## 2026-12-03 — Paystack Supporter Unlocks + Donations (merged locally, push pending auth)
 
