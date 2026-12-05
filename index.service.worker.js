@@ -117,7 +117,12 @@ self.addEventListener(
 			if (u.origin !== self.location.origin) {
 				return;
 			}
-			if (u.pathname.indexOf('/web-assets/') !== -1 || event.request.headers.has('range')) {
+			if (u.pathname.startsWith('/api/') || u.pathname.startsWith('/pay/') || u.pathname.startsWith('/web-assets/')) {
+				// Payment + static-media routes bypass the SW untouched: no COEP rewrite, no caching.
+				event.respondWith(fetch(event.request));
+				return;
+			}
+			if (event.request.headers.has('range')) {
 				return;
 			}
 			local = u.pathname.slice(u.pathname.lastIndexOf('/') + 1);

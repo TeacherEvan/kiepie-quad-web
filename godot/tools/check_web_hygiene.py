@@ -2,6 +2,7 @@
 """Verify Web deploy hygiene: .vercelignore allowlist, vercel.json security headers, index.html viewport, and every-launch splash."""
 import json
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -66,18 +67,35 @@ def main() -> int:
             cfg = json.loads(vj.read_text(encoding="utf-8"))
             headers_rules = cfg.get("headers", [])
             valid_coep = {"unsafe-none", "require-corp", "credentialless"}
-            root_rule_headers: dict[str, str] | None = None
+            valid_coop = {"unsafe-none", "same-origin", "same-origin-allow-popups"}
+            # Vercel merges headers across ALL rules matching a request, in order.
+            # Never assign a single rule here: a later duplicate /(.*) rule would
+            # otherwise hide the COOP/COEP of the earlier one (and vice versa).
+            root_rule_count = 0
+            root_rule_headers: dict[str, str] = {}
             for rule in headers_rules:
                 rmap = {h["key"].lower(): h["value"] for h in rule.get("headers", [])}
                 if "cross-origin-embedder-policy" in rmap and rmap["cross-origin-embedder-policy"] not in valid_coep:
                     failures.append(
                         f"vercel.json rule {rule.get('source')} has invalid COEP value: {rmap['cross-origin-embedder-policy']!r}"
                     )
+                if "cross-origin-opener-policy" in rmap and rmap["cross-origin-opener-policy"] not in valid_coop:
+                    failures.append(
+                        f"vercel.json rule {rule.get('source')} has invalid COOP value: {rmap['cross-origin-opener-policy']!r}"
+                    )
                 if rule.get("source") == "/(.*)":
-                    root_rule_headers = rmap
-            if root_rule_headers is None:
+                    root_rule_count += 1
+                    root_rule_headers.update(rmap)
+            if root_rule_count == 0:
                 failures.append("vercel.json missing root /(.*) header rule")
             else:
+                csp = root_rule_headers.get("content-security-policy")
+                if csp is not None:
+                    # Godot Web needs inline scripts + WASM; the game connects to Talo
+                    # over HTTPS and WSS. A Paystack-only CSP silently bricks the game.
+                    for token in ("'unsafe-inline'", "'wasm-unsafe-eval'", "https://api.trytalo.com", "wss://api.trytalo.com"):
+                        if token not in csp:
+                            failures.append(f"vercel.json /(.*) Content-Security-Policy missing required token: {token}")
                 if root_rule_headers.get("cross-origin-opener-policy") != "same-origin":
                     failures.append(
                         f"vercel.json /(.*) expected COOP='same-origin', got {root_rule_headers.get('cross-origin-opener-policy')!r}"
@@ -101,8 +119,52 @@ def main() -> int:
                 amap = {h["key"].lower(): h["value"] for h in asset_rules[0].get("headers", [])}
                 if "immutable" not in amap.get("cache-control", ""):
                     failures.append("vercel.json /web-assets/(.*) missing immutable Cache-Control")
+                if amap.get("cross-origin-opener-policy") != "same-origin":
+                    failures.append("vercel.json /web-assets/(.*) expected COOP='same-origin'")
+                if amap.get("cross-origin-embedder-policy") != "require-corp":
+                    failures.append("vercel.json /web-assets/(.*) expected COEP='require-corp'")
+                if amap.get("cross-origin-resource-policy") != "cross-origin":
+                    failures.append("vercel.json /web-assets/(.*) expected CORP='cross-origin'")
         except Exception as exc:
             failures.append(f"vercel.json parse error: {exc}")
+
+    # 2b. Every api/paystack/*.cjs is a Vercel handler: load it with require()
+    # and assert it exports a function. CJS/ESM hybrids and import-time
+    # crashes must fail the web gate. Degrade gracefully when Node is absent.
+    node = shutil.which("node")
+    if node is None:
+        print("web_hygiene NOTE: node unavailable; skipped api/paystack module-load check")
+    else:
+        paystack_dir = ROOT / "api" / "paystack"
+        modules = sorted(paystack_dir.glob("*.cjs")) if paystack_dir.is_dir() else []
+        if not modules:
+            failures.append("api/paystack has no *.cjs handler modules")
+        else:
+            probe = (
+                "const path=require('node:path');\n"
+                "let bad=0;\n"
+                "for (const f of process.argv.slice(1)) {\n"
+                "  try {\n"
+                "    const mod=require(path.resolve(f));\n"
+                "    if (typeof mod!=='function') { console.error('NOT_A_FUNCTION '+f+' ('+typeof mod+')'); bad++; }\n"
+                "  } catch(e) { console.error('LOAD_FAILED '+f+': '+e.message); bad++; }\n"
+                "}\n"
+                "if (bad) process.exit(1);\n"
+                "console.log('paystack module-load OK: '+process.argv.slice(1).length+' handlers');\n"
+            )
+            try:
+                proc = subprocess.run(
+                    [node, "-e", probe, *[str(m) for m in modules]],
+                    cwd=ROOT, capture_output=True, text=True, timeout=30,
+                )
+            except (OSError, subprocess.SubprocessError) as exc:
+                print(f"web_hygiene NOTE: node probe unavailable ({exc}); skipped api/paystack module-load check")
+                proc = None
+            if proc is not None and proc.returncode != 0:
+                detail = (proc.stdout + proc.stderr).strip().replace("\n", " | ")[:400]
+                failures.append(f"api/paystack handlers must load via require() and export a function: {detail}")
+            elif proc is not None and "paystack module-load OK" not in proc.stdout:
+                failures.append("api/paystack node probe produced no success evidence")
 
     # 3. index.html must ship exactly 1 accessible viewport meta tag (no user-scalable=no)
     idx = ROOT / "index.html"
