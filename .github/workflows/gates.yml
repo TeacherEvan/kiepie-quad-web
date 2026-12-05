@@ -30,10 +30,13 @@ jobs:
           sudo install -m 0755 /tmp/Godot_v4.3-stable_linux.x86_64 /usr/local/bin/godot-4.3
           godot-4.3 --version
 
-      - name: Run gates (33 total incl. GdUnit4, scene_sync, web_hygiene, xvfb multi-touch)
+      - name: Run gates (35 total incl. GdUnit4, scene_sync, web_hygiene, xvfb multi-touch, Node payment suite)
         run: bash godot/tools/run_gates.sh
         env:
           KIEPIE_MOCK_BACKEND: "1"
+
+      - name: Node payment suite (api/tests/paystack.test.mjs)
+        run: node --test api/tests/paystack.test.mjs
 
       - name: Check Web deploy hygiene (.vercelignore, vercel.json, viewport)
         run: python3 godot/tools/check_web_hygiene.py

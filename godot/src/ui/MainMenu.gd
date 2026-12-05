@@ -454,11 +454,17 @@ func _pay_poll_tick() -> void:
 	var res := str(JavaScriptBridge.eval("window.__kiepiePayResult || \"\"", true))
 	if res == "" or res == _pay_result_seen:
 		return
+	_pay_handle_result(res)
+
+
+## Public test seam: headless gates call this directly with a JSON string
+## (normally fed from window.__kiepiePayResult).
+func _pay_handle_result(res: String) -> void:
+	_pay_result_seen = res
 	var parsed: Variant = JSON.parse_string(res)
 	if parsed == null or not (parsed is Dictionary):
 		return
 	var d := parsed as Dictionary
-	_pay_result_seen = res
 	if not bool(d.get("ok", false)):
 		return
 	var cfg: Variant = d.get("cfg", {})
@@ -474,6 +480,17 @@ func _pay_poll_tick() -> void:
 			_pay_save_state()
 	_grandfather()
 	_pay_update_ui()
+
+
+## Debug seam for headless assertions.
+func _pay_debug_state() -> Dictionary:
+	return {
+		"state": str(_pay_cfg.get("enabled", false)) if not _pay_cfg.is_empty() else "no_cfg",
+		"polls": _pay_polls,
+		"cfg_empty": _pay_cfg.is_empty(),
+		"unlocked": _unlocked.duplicate(),
+		"refs": _pay_refs.duplicate()
+	}
 
 
 func _grandfather() -> void:

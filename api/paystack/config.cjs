@@ -1,7 +1,13 @@
 'use strict';
 
-const { PRODUCTS, CURRENCIES, SUPPORT_NOTE } = require('../lib/pricing.js');
-const { sendJson, logLine } = require('../lib/http.js');
+const { PRODUCTS, CURRENCIES, SUPPORT_NOTE } = require('../lib/pricing.cjs');
+const { sendJson, logLine } = require('../lib/http.cjs');
+
+// Defense-in-depth: never publish a non-HTTPS donation destination.
+const httpsUrl = (value) => {
+	const url = String(value || '');
+	return /^https:\/\//i.test(url) ? url : '';
+};
 
 module.exports = async (req, res) => {
 	if (req.method !== 'GET') {
@@ -30,8 +36,8 @@ module.exports = async (req, res) => {
 		products,
 		note: SUPPORT_NOTE,
 		donations: {
-			paypal: process.env.KIEPIE_DONATE_PAYPAL_URL || '',
-			wise: process.env.KIEPIE_DONATE_WISE_URL || '',
+			paypal: httpsUrl(process.env.KIEPIE_DONATE_PAYPAL_URL),
+			wise: httpsUrl(process.env.KIEPIE_DONATE_WISE_URL),
 		},
 	});
 };

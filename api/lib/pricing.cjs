@@ -72,13 +72,17 @@ function assertPayMatches(product, currency, tx) {
 	);
 }
 
+// Exact production hostnames. Never derive callback_url from forwarded headers:
+// x-forwarded-host / x-forwarded-proto are client-controlled and would let a
+// caller redirect a Paystack checkout to an arbitrary origin.
+const SITE_HOST_ALLOWLIST = new Set(['kiepie-quad-web.vercel.app']);
+
 function siteOrigin(req) {
-	const envOrigin = process.env.KIEPIE_SITE_ORIGIN;
+	const envOrigin = String(process.env.KIEPIE_SITE_ORIGIN || '').trim();
 	if (envOrigin && /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(envOrigin)) return envOrigin;
-	const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
-	const proto = String(req.headers['x-forwarded-proto'] || 'https');
-	if (!/^[a-z0-9.-]+(:\d+)?$/i.test(host)) return '';
-	return proto === 'http' || proto === 'https' ? proto + '://' + host : '';
+	const host = String((req.headers && req.headers.host) || '').trim().toLowerCase();
+	if (SITE_HOST_ALLOWLIST.has(host)) return 'https://' + host;
+	return '';
 }
 
 module.exports = {

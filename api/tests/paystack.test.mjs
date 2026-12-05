@@ -1,0 +1,344 @@
+// Tier-1 payment gate: zero dependencies, node:test + node:assert only.
+// Run from the repo root: node --test api/tests/paystack.test.mjs
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { EventEmitter } from 'node:events';
+import { Readable } from 'node:stream';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const http = require('../lib/http.cjs');
+const pricing = require('../lib/pricing.cjs');
+const initialize = require('../paystack/initialize.cjs');
+const config = require('../paystack/config.cjs');
+const webhook = require('../paystack/webhook.cjs');
+const paystackDir = path.dirname(fileURLToPath(new URL('../paystack/initialize.cjs', import.meta.url)));
+const startHtmlPath = fileURLToPath(new URL('../../pay/start.html', import.meta.url));
+
+function restoreEnv(name, value) {
+	if (value === undefined) delete process.env[name];
+	else process.env[name] = value;
+}
+
+function mockRes() {
+	return {
+		statusCode: 200,
+		headers: {},
+		setHeader(k, v) { this.headers[k] = v; },
+		end(body) { this.body = body; },
+	};
+}
+
+test('every api/paystack/*.cjs loads and exports a function', () => {
+	const files = fs.readdirSync(paystackDir).filter((f) => f.endsWith('.cjs')).sort();
+	assert.deepEqual(files, ['config.cjs', 'initialize.cjs', 'verify.cjs', 'webhook.cjs']);
+	for (const file of files) {
+		const mod = require(path.join(paystackDir, file));
+		assert.equal(typeof mod, 'function', file + ' must export a Vercel handler function');
+	}
+	assert.deepEqual(webhook.config, { api: { bodyParser: false } });
+	assert.equal(typeof webhook.computeHmac, 'function');
+	assert.equal(typeof webhook.verifyHmac, 'function');
+});
+
+test('readJsonBody: raw stream', async () => {
+	const req = Readable.from([Buffer.from('{"product":"lea","currency":"ZAR"}')]);
+	assert.deepEqual(await http.readJsonBody(req, 1024), { product: 'lea', currency: 'ZAR' });
+});
+
+test('readJsonBody: Vercel pre-parsed req.body with readableEnded=true', async () => {
+	const objectBody = { product: 'bigben' };
+	const req = {
+		body: objectBody,
+		readableEnded: true,
+		on() { throw new Error('must not attach stream listeners to a consumed body'); },
+	};
+	assert.equal(await http.readJsonBody(req, 1024), objectBody);
+	const stringReq = { body: '{"a":1}', readableEnded: true };
+	assert.deepEqual(await http.readJsonBody(stringReq, 1024), { a: 1 });
+	const bufferReq = { body: Buffer.from('{"b":2}'), readableEnded: true };
+	assert.deepEqual(await http.readJsonBody(bufferReq, 1024), { b: 2 });
+});
+
+test('readJsonBody: >maxBytes rejects TOO_LARGE exactly once even if destroy emits an error', async () => {
+	let destroys = 0;
+	const req = new EventEmitter();
+	req.destroy = () => {
+		destroys += 1;
+		req.emit('error', new Error('destroyed'));
+	};
+	let rejections = 0;
+	const promise = http.readJsonBody(req, 4).catch((e) => { rejections += 1; return e; });
+	req.emit('data', Buffer.from('12345'));
+	const err = await promise;
+	assert.equal(err.code, 'TOO_LARGE');
+	assert.equal(destroys, 1);
+	assert.equal(rejections, 1);
+	// Pre-parsed branches enforce the same byte cap.
+	await assert.rejects(
+		() => http.readJsonBody({ body: 'x'.repeat(65) }, 64),
+		(e) => e.code === 'TOO_LARGE',
+	);
+	await assert.rejects(
+		() => http.readJsonBody({ body: { blob: 'x'.repeat(64) } }, 8),
+		(e) => e.code === 'TOO_LARGE',
+	);
+});
+
+test('readJsonBody: invalid JSON rejects BAD_JSON', async () => {
+	await assert.rejects(
+		() => http.readJsonBody({ body: '{not json' }, 1024),
+		(e) => e.code === 'BAD_JSON',
+	);
+	await assert.rejects(
+		() => http.readJsonBody(Readable.from([Buffer.from('{not json')]), 1024),
+		(e) => e.code === 'BAD_JSON',
+	);
+});
+
+test('readJsonBody: empty body resolves {}', async () => {
+	assert.deepEqual(await http.readJsonBody({ readableEnded: true }, 1024), {});
+	assert.deepEqual(await http.readJsonBody({ body: '' }, 1024), {});
+	assert.deepEqual(await http.readJsonBody(Readable.from([]), 1024), {});
+});
+
+test('rateLimit: 5000 distinct IPs stay within the 4096-bucket high-water mark', () => {
+	const before = process.env.KIEPIE_RATE_DISABLE;
+	delete process.env.KIEPIE_RATE_DISABLE;
+	try {
+		for (let i = 0; i < 5000; i += 1) http.rateLimit('203.0.113.test-' + i, 'init', 10, 60000);
+		assert.ok(http._buckets.size > 0, 'limiter must actually record buckets');
+		assert.ok(http._buckets.size <= 4096, 'limiter grew to ' + http._buckets.size + ' buckets');
+	} finally {
+		restoreEnv('KIEPIE_RATE_DISABLE', before);
+	}
+});
+
+test('clientIp: authoritative headers win over spoofed x-forwarded-for[0]', () => {
+	const spoof = '9.9.9.9, 8.8.8.8';
+	assert.equal(http.clientIp({ headers: {
+		'x-real-ip': '1.2.3.4',
+		'x-vercel-forwarded-for': '203.0.113.9, 198.51.100.2',
+		'x-forwarded-for': spoof,
+		socket: {},
+	} }), '1.2.3.4');
+	assert.equal(http.clientIp({ headers: {
+		'x-vercel-forwarded-for': '203.0.113.9, 198.51.100.2',
+		'x-forwarded-for': spoof,
+	} }), '198.51.100.2');
+	assert.equal(http.clientIp({ headers: { 'x-forwarded-for': spoof } }), '8.8.8.8');
+	assert.equal(http.clientIp({ headers: {}, socket: { remoteAddress: '127.0.0.1' } }), '127.0.0.1');
+	assert.equal(http.clientIp({ headers: {} }), 'unknown');
+});
+
+test('siteOrigin: rejects spoofed X-Forwarded-Host / X-Forwarded-Proto', () => {
+	const prevEnv = process.env.KIEPIE_SITE_ORIGIN;
+	delete process.env.KIEPIE_SITE_ORIGIN;
+	try {
+		assert.equal(pricing.siteOrigin({ headers: {
+			host: 'evil.example',
+			'x-forwarded-host': 'attacker.example',
+			'x-forwarded-proto': 'http',
+		} }), '');
+		assert.equal(pricing.siteOrigin({ headers: {
+			'x-forwarded-host': 'attacker.example',
+			'x-forwarded-proto': 'https',
+		} }), '');
+		assert.equal(pricing.siteOrigin({ headers: { host: 'KIEPIE-QUAD-WEB.VERCEL.APP' } }),
+			'https://kiepie-quad-web.vercel.app');
+		process.env.KIEPIE_SITE_ORIGIN = 'https://custom.example';
+		assert.equal(pricing.siteOrigin({ headers: { 'x-forwarded-host': 'evil.example' } }),
+			'https://custom.example');
+		process.env.KIEPIE_SITE_ORIGIN = 'javascript:alert(1)';
+		assert.equal(pricing.siteOrigin({ headers: { host: 'kiepie-quad-web.vercel.app' } }),
+			'https://kiepie-quad-web.vercel.app');
+	} finally {
+		restoreEnv('KIEPIE_SITE_ORIGIN', prevEnv);
+	}
+});
+
+test('initialize: PAYWALL_ENABLED=0 short-circuits with 503 before rate limiting', async () => {
+	const prevEnabled = process.env.PAYWALL_ENABLED;
+	const prevSecret = process.env.PAYSTACK_SECRET_KEY;
+	process.env.PAYWALL_ENABLED = '0';
+	process.env.PAYSTACK_SECRET_KEY = 'test-secret';
+	try {
+		const before = http._buckets.size;
+		const res = mockRes();
+		await initialize({ method: 'POST', headers: {}, body: {} }, res);
+		assert.equal(res.statusCode, 503);
+		assert.equal(JSON.parse(res.body).ok, false);
+		assert.equal(http._buckets.size, before, 'kill switch must not consume rate-limit slots');
+	} finally {
+		restoreEnv('PAYWALL_ENABLED', prevEnabled);
+		restoreEnv('PAYSTACK_SECRET_KEY', prevSecret);
+	}
+});
+
+test('config: never exposes a webhook field and drops non-HTTPS donation URLs', async () => {
+	const keys = ['KIEPIE_WEBHOOK_URL', 'KIEPIE_DONATE_PAYPAL_URL', 'KIEPIE_DONATE_WISE_URL'];
+	const saved = keys.map((k) => process.env[k]);
+	process.env.KIEPIE_WEBHOOK_URL = 'https://attacker.example/hook';
+	process.env.KIEPIE_DONATE_PAYPAL_URL = 'javascript:alert(1)';
+	process.env.KIEPIE_DONATE_WISE_URL = 'https://wise.example/donate';
+	try {
+		const res = mockRes();
+		await config({ method: 'GET' }, res);
+		const j = JSON.parse(res.body);
+		assert.equal(res.statusCode, 200);
+		assert.deepEqual(Object.keys(j.donations).sort(), ['paypal', 'wise']);
+		assert.ok(!JSON.stringify(j).includes('attacker.example'));
+		assert.equal(j.donations.paypal, '');
+		assert.equal(j.donations.wise, 'https://wise.example/donate');
+	} finally {
+		keys.forEach((k, i) => restoreEnv(k, saved[i]));
+	}
+});
+
+test('webhook: HMAC helpers reject missing/malformed signatures without throwing', () => {
+	const prev = process.env.PAYSTACK_SECRET_KEY;
+	process.env.PAYSTACK_SECRET_KEY = 'test-secret';
+	try {
+		const raw = '{"event":"refund.processed"}';
+		const sig = webhook.computeHmac(raw);
+		assert.match(sig, /^[0-9a-f]{128}$/);
+		assert.equal(webhook.verifyHmac(raw, sig), true);
+		for (const bad of [undefined, null, '', 'abc', 'z'.repeat(128), sig.slice(1), sig + 'a']) {
+			assert.equal(webhook.verifyHmac(raw, bad), false, 'bad signature must be false: ' + bad);
+		}
+		delete process.env.PAYSTACK_SECRET_KEY;
+		assert.equal(webhook.computeHmac(raw), null);
+		assert.equal(webhook.verifyHmac(raw, sig), false);
+	} finally {
+		restoreEnv('PAYSTACK_SECRET_KEY', prev);
+	}
+});
+
+test('webhook: verifies raw body, reads data.reference and allowlists events', async () => {
+	const prev = process.env.PAYSTACK_SECRET_KEY;
+	process.env.PAYSTACK_SECRET_KEY = 'test-secret';
+	try {
+		const ref = 'kp-lea-ZAR-' + 'b'.repeat(32);
+		const body = JSON.stringify({ event: 'refund.processed', data: { reference: ref } });
+		const res = mockRes();
+		await webhook({ method: 'POST', headers: { 'x-paystack-signature': webhook.computeHmac(body) }, body }, res);
+		assert.equal(res.statusCode, 200);
+		const j = JSON.parse(res.body);
+		assert.equal(j.ok, true);
+		assert.equal(j.reference, ref);
+		assert.equal(j.event, 'refund.processed');
+		assert.equal(j.revoked, false);
+		assert.equal(j.action, 'logged');
+
+		const ignoredBody = JSON.stringify({ event: 'charge.success', data: { reference: ref } });
+		const ignoredRes = mockRes();
+		await webhook({ method: 'POST', headers: {
+			'x-paystack-signature': webhook.computeHmac(ignoredBody),
+		}, body: ignoredBody }, ignoredRes);
+		assert.equal(ignoredRes.statusCode, 200);
+		assert.equal(JSON.parse(ignoredRes.body).ignored, true);
+
+		const badRes = mockRes();
+		await webhook({ method: 'POST', headers: { 'x-paystack-signature': 'deadbeef' }, body }, badRes);
+		assert.equal(badRes.statusCode, 401);
+	} finally {
+		restoreEnv('PAYSTACK_SECRET_KEY', prev);
+	}
+});
+
+test('pay/start.html: product cards select lea/bigben in a DOM stub', async () => {
+	const html = fs.readFileSync(startHtmlPath, 'utf8');
+	assert.match(html, /<div id="products" role="radiogroup"/);
+	const match = html.match(/<script>([\s\S]*?)<\/script>/);
+	assert.ok(match, 'start.html must carry an inline script');
+
+	function makeEl(tag) {
+		const el = {
+			tag,
+			children: [],
+			attrs: {},
+			handlers: {},
+			className: '',
+			tabIndex: 0,
+			disabled: false,
+			hidden: false,
+			value: '',
+			href: '',
+			_text: '',
+			setAttribute(k, v) { this.attrs[k] = String(v); },
+			getAttribute(k) { return this.attrs[k]; },
+			addEventListener(type, fn) { (this.handlers[type] || (this.handlers[type] = [])).push(fn); },
+			appendChild(child) { this.children.push(child); return child; },
+			dispatch(type, ev = {}) { for (const fn of this.handlers[type] || []) fn(ev); },
+		};
+		Object.defineProperty(el, 'textContent', {
+			get() { return this._text; },
+			set(v) { this._text = String(v); this.children.length = 0; },
+		});
+		return el;
+	}
+
+	const ids = ['products', 'currow', 'go', 'email', 'err', 'note', 'don', 'donlinks', 'donnote'];
+	const byId = Object.fromEntries(ids.map((id) => [id, makeEl(id)]));
+	const documentStub = {
+		getElementById(id) { return byId[id] || (byId[id] = makeEl(id)); },
+		createElement(tag) { return makeEl(tag); },
+	};
+	const cfgPayload = {
+		ok: true,
+		enabled: true,
+		note: 'supporter note',
+		currencies: ['ZAR', 'USD'],
+		products: {
+			lea: { label: 'Lea Unicorn', prices: { ZAR: 2000, USD: 100 } },
+			bigben: { label: 'Big Ben', prices: { ZAR: 100000, USD: 5000 } },
+		},
+		donations: { paypal: 'https://paypal.example/donate', wise: 'javascript:alert(1)' },
+	};
+	const fetchStub = async (url) => ({
+		json: async () => (url === '/api/paystack/config' ? cfgPayload : { ok: false }),
+	});
+	const windowStub = { location: { search: '' } };
+	const ctx = vm.createContext({
+		window: windowStub,
+		document: documentStub,
+		fetch: fetchStub,
+		URLSearchParams,
+		console,
+	});
+
+	// Inject a pure observer into the IIFE so sel/cur can be asserted directly.
+	const marker = '})();';
+	const at = match[1].lastIndexOf(marker);
+	assert.ok(at >= 0, 'inline script must end with the IIFE invocation');
+	const instrumented = match[1].slice(0, at)
+		+ 'window.__payState = function () { return { sel: sel, cur: cur }; };\n'
+		+ match[1].slice(at);
+	vm.runInContext(instrumented, ctx);
+	await new Promise((resolve) => setImmediate(resolve));
+
+	assert.equal(ctx.window.__payState().sel, null);
+	assert.equal(byId.go.disabled, true);
+	const cards = byId.products.children;
+	assert.equal(cards.length, 2);
+	assert.equal(cards[0].getAttribute('role'), 'radio');
+
+	cards[0].dispatch('click');
+	assert.equal(ctx.window.__payState().sel, 'lea');
+	assert.equal(byId.go.disabled, false);
+	assert.equal(byId.products.children[0].getAttribute('aria-checked'), 'true');
+
+	byId.products.children[1].dispatch('click');
+	assert.equal(ctx.window.__payState().sel, 'bigben');
+	assert.equal(byId.go.disabled, false);
+	assert.equal(byId.products.children[1].getAttribute('aria-checked'), 'true');
+
+	// Donation links: only the https:// URL is published.
+	assert.equal(byId.donlinks.children.length, 1);
+	assert.equal(byId.donlinks.children[0].href, 'https://paypal.example/donate');
+});

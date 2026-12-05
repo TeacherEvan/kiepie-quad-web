@@ -1,7 +1,7 @@
 'use strict';
 
-const { assertPayMatches, parseReference } = require('../lib/pricing.js');
-const { badRequest, clientIp, logLine, rateLimit, readJsonBody, sendJson } = require('../lib/http.js');
+const { assertPayMatches, parseReference } = require('../lib/pricing.cjs');
+const { badRequest, clientIp, logLine, rateLimit, readJsonBody, sendJson } = require('../lib/http.cjs');
 const SECRET = () => process.env.PAYSTACK_SECRET_KEY || '';
 
 module.exports = async (req, res) => {
@@ -36,7 +36,7 @@ module.exports = async (req, res) => {
 		return;
 	}
 
-	const { paystackFetch } = require('../lib/http.js');
+	const { paystackFetch } = require('../lib/http.cjs');
 	let tx = null;
 	try {
 		const r = await paystackFetch('/transaction/verify/' + encodeURIComponent(body.reference), SECRET());
@@ -60,6 +60,6 @@ module.exports = async (req, res) => {
 		ok: true,
 		valid,
 		product: valid ? order.product : null,
-		vehicle: valid ? require('../lib/pricing.js').PRODUCTS[order.product].vehicle : null,
+		vehicle: valid ? require('../lib/pricing.cjs').PRODUCTS[order.product].vehicle : null,
 	});
 };
