@@ -444,10 +444,10 @@ func _maybe_show_fps_tip() -> void:
 	tip.text = "Experiencing display issues? Open SETTINGS → VIDEO → Max FPS and try 30 or 50."
 	tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(tip)
-	var t := create_tween()
-	t.tween_interval(8.0)
-	t.tween_property(tip, "modulate:a", 0.0, 1.2)
-	t.tween_callback(func() -> void:
+	# Static tip (no animated fade): reduced-motion users never see it;
+	# others get a simple 8 s lifetime with instant removal.
+	var timer := get_tree().create_timer(8.0)
+	timer.timeout.connect(func() -> void:
 		if is_instance_valid(tip):
 			tip.queue_free())
 

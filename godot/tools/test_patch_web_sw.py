@@ -100,6 +100,15 @@ def run_tests() -> None:
         assert "self.clients.claim()" in patched, "missing clients.claim()"
         assert "cache.put(event.request, response.clone()).catch(() => {})" in patched, "missing quota catch"
 
+        # Payment + static-media routes must bypass the SW at the top of the
+        # fetch handler with an untouched fetch(request) (no COEP rewrite).
+        for prefix in ("/api/", "/pay/", "/web-assets/"):
+            assert f"u.pathname.startsWith('{prefix}')" in patched, f"missing bypass for {prefix}"
+        assert "event.respondWith(fetch(event.request));" in patched, "bypass must return fetch(request) untouched"
+        bypass_at = patched.find("u.pathname.startsWith('/api/')")
+        routing_at = patched.find("const isEngine = ENGINE_FILES.includes(local);")
+        assert 0 <= bypass_at < routing_at, "payment bypass must precede cache routing"
+
         # 2. Double-patching raises RuntimeError
         try:
             patch_web_sw.patch_service_worker(patched, "wasm1234", "pck1234")
@@ -127,7 +136,16 @@ def run_tests() -> None:
             except RuntimeError:
                 pass
 
+        # 4. The shipped root service worker carries the very same bypass.
+        root = Path(__file__).resolve().parents[2]
+        shipped = root / "index.service.worker.js"
+        assert shipped.is_file(), "missing shipped index.service.worker.js"
+        shipped_text = shipped.read_text(encoding="utf-8")
+        for prefix in ("/api/", "/pay/", "/web-assets/"):
+            assert f"u.pathname.startsWith('{prefix}')" in shipped_text, f"shipped worker missing bypass for {prefix}"
+        assert "event.respondWith(fetch(event.request));" in shipped_text, "shipped worker missing untouched fetch bypass"
+
 
 if __name__ == "__main__":
     run_tests()
-    print("test_patch_web_sw OK (valid + double-patch + 8 drift markers)")
+    print("test_patch_web_sw OK (valid + double-patch + 8 drift markers + payment bypass)")

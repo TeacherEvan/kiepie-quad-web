@@ -1,0 +1,73 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "Surgical Audit",
+          "version": "2026-12-04",
+          "informationUri": "https://github.com/TeacherEvan/kiepie-quad-web",
+          "rules": [
+            {"id": "P0-1", "name": "CSPBricksGodotWeb", "shortDescription": {"text": "Uncommitted CSP blocks Godot WASM, inline scripts, pay pages and Talo"}, "defaultConfiguration": {"level": "error"}},
+            {"id": "P0-2", "name": "UnreachablePaywallPoll", "shortDescription": {"text": "MainMenu paywall result reader unreachable; receipt wiped; API spam"}, "defaultConfiguration": {"level": "error"}},
+            {"id": "P0-3", "name": "ProductSelectionUndefined", "shortDescription": {"text": "pay/start.html heart(it) reads undefined it.id, silently disabling checkout"}, "defaultConfiguration": {"level": "error"}},
+            {"id": "P0-4", "name": "WebhookUnloadable", "shortDescription": {"text": "webhook.js CJS/ESM crash, unsafe HMAC, wrong payload path, phantom /tmp revoke"}, "defaultConfiguration": {"level": "error"}},
+            {"id": "P0-5", "name": "ReadJsonBodyStreamHang", "shortDescription": {"text": "readJsonBody ignores Vercel pre-parsed req.body and hangs to a 504"}, "defaultConfiguration": {"level": "error"}},
+            {"id": "P1-1", "name": "FlipControlsBroken", "shortDescription": {"text": "flip_controls broken across five interlocking TouchControls paths"}, "defaultConfiguration": {"level": "error"}},
+            {"id": "P1-2", "name": "MaxFpsUnlimitedBroken", "shortDescription": {"text": "video/max_fps=0 never uncaps Engine.max_fps"}, "defaultConfiguration": {"level": "error"}},
+            {"id": "P1-3", "name": "RateLimitSpoofAndLeak", "shortDescription": {"text": "IP spoofing, unbounded buckets OOM, Host injection, missing kill-switch"}, "defaultConfiguration": {"level": "error"}},
+            {"id": "P1-4", "name": "ServiceWorkerPayIntercept", "shortDescription": {"text": "SW intercepts /pay/* and serves cached index.html on timeout"}, "defaultConfiguration": {"level": "error"}},
+            {"id": "P1-5", "name": "ObstacleRespawnOverlap", "shortDescription": {"text": "Obstacle respawn onto an occupying bike; unbounded debris lifetime"}, "defaultConfiguration": {"level": "error"}},
+            {"id": "P1-6", "name": "HornBeamDoubleHit", "shortDescription": {"text": "HornBeam double-hits local victim and destructibles"}, "defaultConfiguration": {"level": "error"}},
+            {"id": "P1-7", "name": "WebhookUrlLeak", "shortDescription": {"text": "config.js exposes KIEPIE_WEBHOOK_URL on a public endpoint"}, "defaultConfiguration": {"level": "error"}},
+            {"id": "P2-1", "name": "FpsTipDead", "shortDescription": {"text": "MatchHud FPS tip dead on normal entry, overlaps speedometer, ignores reduced motion"}, "defaultConfiguration": {"level": "warning"}},
+            {"id": "P2-2", "name": "HygieneRuleOverwrite", "shortDescription": {"text": "check_web_hygiene overwrites duplicate /(.*) rules; blind to CSP and Node"}, "defaultConfiguration": {"level": "warning"}},
+            {"id": "P2-3", "name": "PckHeadroom", "shortDescription": {"text": "index.pck 4.86/5.00 MiB; .prune/suggestions.json tracked"}, "defaultConfiguration": {"level": "warning"}},
+            {"id": "P2-4", "name": "GodFileConcentration", "shortDescription": {"text": "God-file concentration across runtime and builder scripts"}, "defaultConfiguration": {"level": "warning"}},
+            {"id": "P2-5", "name": "PhysicsPollAndRename", "shortDescription": {"text": "60 Hz mobile-web query and ExhaustFlames node rename"}, "defaultConfiguration": {"level": "warning"}},
+            {"id": "P2-6", "name": "DonationHrefAndParam", "shortDescription": {"text": "Unvalidated donation href; MainMenu drops ?p= product param"}, "defaultConfiguration": {"level": "warning"}},
+            {"id": "P3-1", "name": "ShakeUnclampedDelta", "shortDescription": {"text": "FollowCam shake decay uses raw delta"}, "defaultConfiguration": {"level": "note"}},
+            {"id": "P3-2", "name": "UnversionedSocket", "shortDescription": {"text": "TaloBackend accepts socket envelopes missing 'v'"}, "defaultConfiguration": {"level": "note"}},
+            {"id": "P3-3", "name": "OptionButtonClamp", "shortDescription": {"text": "SettingsMenu indexes OptionButton arrays without bounds checks"}, "defaultConfiguration": {"level": "note"}},
+            {"id": "P3-4", "name": "DeadBoilerplateDocs", "shortDescription": {"text": "Dead imports/handlers and stale gate, size and AGENTS docs"}, "defaultConfiguration": {"level": "note"}},
+            {"id": "P3-5", "name": "PerShotRosterSort", "shortDescription": {"text": "ArenaNet re-sorts roster and re-hashes FNV-1a per remote shot"}, "defaultConfiguration": {"level": "note"}}
+          ]
+        }
+      },
+      "results": [
+        {"ruleId": "P0-1", "level": "error", "message": {"text": "Second /(.*) CSP omits unsafe-inline, wasm-unsafe-eval and Talo connect sources; blocks Godot boot, pay pages and multiplayer. Merge into a single Godot-compatible rule."}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "vercel.json"}, "region": {"startLine": 14}}}]},
+        {"ruleId": "P0-2", "level": "error", "message": {"text": "Early return in _pay_poll_tick makes the result reader unreachable, deletes the paid receipt on poll 1 and re-fetches config 201 times."}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "godot/src/ui/MainMenu.gd"}, "region": {"startLine": 403}}}]},
+        {"ruleId": "P0-3", "level": "error", "message": {"text": "heart(it) ignores its id argument and reads it.id (undefined), so product selection and checkout silently fail."}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "pay/start.html"}, "region": {"startLine": 57}}}]},
+        {"ruleId": "P0-4", "level": "error", "message": {"text": "Mixed CommonJS/ESM module fails to load; timingSafeEqual can throw RangeError; body.reference path wrong; no event filter; phantom /tmp revocation log."}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "api/paystack/webhook.js"}, "region": {"startLine": 1}}}]},
+        {"ruleId": "P0-5", "level": "error", "message": {"text": "Unconditional stream read hangs on Vercel pre-parsed req.body until a 504 timeout."}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "api/lib/http.js"}, "region": {"startLine": 30}}}]},
+        {"ruleId": "P1-1", "level": "error", "message": {"text": "flip_controls double-negation swaps pad scripts and cross-reads pointer dictionaries across five paths."}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "godot/src/TouchControls.gd"}, "region": {"startLine": 88}}}]},
+        {"ruleId": "P1-2", "level": "error", "message": {"text": "if fps > 0 skips Engine.max_fps=0, the uncapped sentinel, leaving the game capped after Unlimited."}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "godot/src/core/Settings.gd"}, "region": {"startLine": 285}}}]},
+        {"ruleId": "P1-3", "level": "error", "message": {"text": "Spoofable x-forwarded-for[0], idle buckets never evicted, x-forwarded-host callback injection, missing PAYWALL_ENABLED kill-switch."}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "api/lib/http.js"}, "region": {"startLine": 56}}}, {"physicalLocation": {"artifactLocation": {"uri": "api/lib/pricing.js"}, "region": {"startLine": 75}}}, {"physicalLocation": {"artifactLocation": {"uri": "api/paystack/initialize.js"}, "region": {"startLine": 19}}}]},
+        {"ruleId": "P1-4", "level": "error", "message": {"text": "SW navigation race serves cached index.html for /pay/callback.html after 2.5 s, dropping verification."}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "godot/tools/patch_web_sw.py"}, "region": {"startLine": 188}}}, {"physicalLocation": {"artifactLocation": {"uri": "index.service.worker.js"}, "region": {"startLine": 120}}}]},
+        {"ruleId": "P1-5", "level": "error", "message": {"text": "Respawn re-enables collision on an occupying bike; debris chunks have no expiry timer."}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "godot/src/DestructibleObstacle.gd"}, "region": {"startLine": 164}}}]},
+        {"ruleId": "P1-6", "level": "error", "message": {"text": "Direct lethal hit emits take_damage(90) then take_lethal_hit(100); destructibles take damage and smash twice."}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "godot/src/game/HornBeam.gd"}, "region": {"startLine": 330}}}]},
+        {"ruleId": "P1-7", "level": "error", "message": {"text": "Public config endpoint serializes KIEPIE_WEBHOOK_URL."}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "api/paystack/config.js"}, "region": {"startLine": 35}}}]},
+        {"ruleId": "P2-1", "level": "warning", "message": {"text": "FPS tip never shows on lobby-launched matches, overlaps the speedometer and animates under reduced motion."}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "godot/src/ui/MatchHud.gd"}, "region": {"startLine": 425}}}]},
+        {"ruleId": "P2-2", "level": "warning", "message": {"text": "root_rule_headers assignment overwrites duplicate /(.*) rules; no CSP or Node module-load assertions."}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "godot/tools/check_web_hygiene.py"}, "region": {"startLine": 69}}}]},
+        {"ruleId": "P2-3", "level": "warning", "message": {"text": "index.pck is 149 KB from the 5.0 MiB abort threshold; .prune/suggestions.json is tracked."}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "godot/tools/deploy_web.sh"}, "region": {"startLine": 84}}}, {"physicalLocation": {"artifactLocation": {"uri": ".prune/suggestions.json"}, "region": {"startLine": 1}}}]},
+        {"ruleId": "P2-4", "level": "warning", "message": {"text": "Copy-paste drift in concentrated handlers produced P1-1 and P0-2."}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "godot/src/net/TaloBackend.gd"}, "region": {"startLine": 963}}}, {"physicalLocation": {"artifactLocation": {"uri": "godot/src/game/SideCannons.gd"}, "region": {"startLine": 552}}}]},
+        {"ruleId": "P2-5", "level": "warning", "message": {"text": "Settings platform queries run at 60 Hz; queue_free without remove_child renames ExhaustFlames."}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "godot/src/KiepieBike.gd"}, "region": {"startLine": 125}}}, {"physicalLocation": {"artifactLocation": {"uri": "godot/src/core/Settings.gd"}, "region": {"startLine": 83}}}]},
+        {"ruleId": "P2-6", "level": "warning", "message": {"text": "Donation hrefs assigned without https validation; ?p= product param not forwarded."}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "pay/start.html"}, "region": {"startLine": 140}}}, {"physicalLocation": {"artifactLocation": {"uri": "godot/src/ui/MainMenu.gd"}, "region": {"startLine": 378}}}]},
+        {"ruleId": "P3-1", "level": "note", "message": {"text": "Shake decay multiplies raw delta, so a tab pause instantly wipes the shake."}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "godot/src/FollowCam.gd"}, "region": {"startLine": 266}}}]},
+        {"ruleId": "P3-2", "level": "note", "message": {"text": "Unversioned socket envelopes bypass PROTOCOL_VERSION enforcement."}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "godot/src/net/TaloBackend.gd"}, "region": {"startLine": 999}}}]},
+        {"ruleId": "P3-3", "level": "note", "message": {"text": "OptionButton index -1 indexes QUALITIES/values out of bounds."}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "godot/src/ui/SettingsMenu.gd"}, "region": {"startLine": 58}}}]},
+        {"ruleId": "P3-4", "level": "note", "message": {"text": "Dead setImmediate import, no-op respawn handler, stale gate/size counts and missing AGENTS.md coverage."}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "api/paystack/initialize.js"}, "region": {"startLine": 3}}}, {"physicalLocation": {"artifactLocation": {"uri": ".github/workflows/gates.yml"}, "region": {"startLine": 33}}}]},
+        {"ruleId": "P3-5", "level": "note", "message": {"text": "Per-shot roster sort and FNV-1a re-hash cost ~190 sorts/s in an 8-player firefight."}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "godot/src/game/ArenaNet.gd"}, "region": {"startLine": 385}}}]}
+      ],
+      "properties": {
+        "auditDate": "2026-12-04",
+        "baseCommit": "933fb48",
+        "healthScore": 68,
+        "vibeDebtRisk": "CRITICAL",
+        "treeIntegritySha256": "91fb71ef74072926",
+        "zeroMutation": true
+      }
+    }
+  ]
+}

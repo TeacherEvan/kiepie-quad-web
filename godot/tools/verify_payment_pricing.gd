@@ -1,6 +1,6 @@
 extends SceneTree
 ## Gate: Paystack supporter-unlock pricing contract (offline, source-level).
-## Prices live ONLY in api/lib/pricing.js; the game and pay pages must never
+## Prices live ONLY in api/lib/pricing.cjs; the game and pay pages must never
 ## hardcode an amount, and both payment paths must share one assertion.
 
 var _fail := 0
@@ -36,8 +36,8 @@ func _has_word(text: String, word: String) -> bool:
 
 
 func _run() -> void:
-	var pricing := _read("api/lib/pricing.js")
-	_check(pricing.length() > 200, "pricing.js readable from repo root")
+	var pricing := _read("api/lib/pricing.cjs")
+	_check(pricing.length() > 200, "pricing.cjs readable from repo root")
 	_check(_has_word(pricing, "2000"), "Lea Unicorn = R20.00 (2000 ZAR cents present)")
 	_check(_has_word(pricing, "100"), "Lea Unicorn = $1.00 (100 USD cents present)")
 	_check(_has_word(pricing, "100000"), "Big Ben = R1000.00 (100000 ZAR cents present)")

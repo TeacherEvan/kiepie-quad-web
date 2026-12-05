@@ -96,7 +96,7 @@ func _initialize() -> void:
 
 	# Host: a spoofed kill_request naming another shooter is ignored.
 	var score_before := int((backend._roster["2"] as Dictionary).get("score", 0))
-	var spoof := JSON.stringify({"k": "kill_request",
+	var spoof := JSON.stringify({"v": "3", "k": "kill_request",
 			"p": {"killer": "2", "target": "1", "token": "tok-spoof"}})
 	await backend._on_socket_message("v1.channels.message",
 			{"playerAlias": {"id": 999}, "message": spoof})
@@ -108,7 +108,7 @@ func _initialize() -> void:
 	var wait_start := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - wait_start < 1100:
 		await process_frame
-	var genuine := JSON.stringify({"k": "kill_request",
+	var genuine := JSON.stringify({"v": "3", "k": "kill_request",
 			"p": {"killer": "2", "target": "1", "token": "tok-genuine"}})
 	await backend._on_socket_message("v1.channels.message",
 			{"playerAlias": {"id": 2}, "message": genuine})
@@ -201,7 +201,7 @@ func _initialize() -> void:
 	for kind in ["shot", "hurt", "kill", "leave"]:
 		await dr_backend._on_socket_message("v1.channels.message", {
 			"playerAlias": {"id": 2},
-			"message": JSON.stringify({"k": kind, "p": {"id": "2", "victim": "2", "user_id": "2"}}),
+			"message": JSON.stringify({"v": "3", "k": kind, "p": {"id": "2", "victim": "2", "user_id": "2"}}),
 		})
 	_check(post_leave_sigs[0] == 0,
 			"P1-3: shot/hurt/kill/leave frames are all dropped after leave_lobby_channel")
@@ -325,7 +325,7 @@ func _initialize() -> void:
 	wl.connect("host_lost", func() -> void: wl_lost[0] = true)
 	await wl.call("_on_socket_message", "v1.channels.message", {
 		"playerAlias": {"id": 1},
-		"message": JSON.stringify({"k": "leave", "p": {"user_id": "1"}}),
+		"message": JSON.stringify({"v": "3", "k": "leave", "p": {"user_id": "1"}}),
 	})
 	_check(wl_lost[0], "P1-9: host leave in waiting lobby emits host_lost")
 	wl.free()
@@ -339,20 +339,20 @@ func _initialize() -> void:
 	await hh.call("_on_socket_message", "v1.channels.message", {
 		"channel": {"id": 10},
 		"playerAlias": {"id": 1},
-		"message": JSON.stringify({"k": "state", "p": {"seq": 50, "lobby": {"id": "10", "host_id": "1", "status": "playing"}, "roster": {"1": {"user_id": "1"}, "2": {"user_id": "2"}}}}),
+		"message": JSON.stringify({"v": "3", "k": "state", "p": {"seq": 50, "lobby": {"id": "10", "host_id": "1", "status": "playing"}, "roster": {"1": {"user_id": "1"}, "2": {"user_id": "2"}}}}),
 	})
 	hh._lobby["host_id"] = "3"
 	await hh.call("_on_socket_message", "v1.channels.message", {
 		"channel": {"id": 10},
 		"playerAlias": {"id": 3},
-		"message": JSON.stringify({"k": "state", "p": {"seq": 1, "lobby": {"id": "10", "host_id": "3", "status": "playing"}, "roster": {"1": {"user_id": "1"}, "2": {"user_id": "2"}, "3": {"user_id": "3"}}}}),
+		"message": JSON.stringify({"v": "3", "k": "state", "p": {"seq": 1, "lobby": {"id": "10", "host_id": "3", "status": "playing"}, "roster": {"1": {"user_id": "1"}, "2": {"user_id": "2"}, "3": {"user_id": "3"}}}}),
 	})
 	_check(str(hh.get("_last_state_host")) == "3" and int(hh.get("_last_state_seq")) == 1 and (hh.get("_roster") as Dictionary).has("3"),
 			"P1-1/P3-3: host handoff resets _last_state_host, accepts lower seq=1, and updates _roster")
 	await hh.call("_on_socket_message", "v1.channels.message", {
 		"channel": {"id": 10},
 		"playerAlias": {"id": 3},
-		"message": JSON.stringify({"k": "state", "p": {"seq": 7, "lobby": {"id": "10", "host_id": "2", "status": "playing"}, "roster": {"2": {"user_id": "2"}, "3": {"user_id": "3"}}}}),
+		"message": JSON.stringify({"v": "3", "k": "state", "p": {"seq": 7, "lobby": {"id": "10", "host_id": "2", "status": "playing"}, "roster": {"2": {"user_id": "2"}, "3": {"user_id": "3"}}}}),
 	})
 	_check(int(hh.get("_state_seq")) >= 7,
 			"P1-1: new host seeds _state_seq >= _last_state_seq (got %d)" % int(hh.get("_state_seq")))
@@ -361,7 +361,7 @@ func _initialize() -> void:
 	await hh.call("_on_socket_message", "v1.channels.message", {
 		"channel": {"id": 10},
 		"playerAlias": {"id": 99},
-		"message": JSON.stringify({"k": "join", "p": {"user_id": "99", "display_name": "LATE"}}),
+		"message": JSON.stringify({"v": "3", "k": "join", "p": {"user_id": "99", "display_name": "LATE"}}),
 	})
 	_check(not (hh.get("_roster") as Dictionary).has("99"),
 			"P2-7: late join from unknown uid during playing match is rejected")
@@ -391,7 +391,7 @@ func _initialize() -> void:
 	sw.call("_on_socket_message", "v1.channels.message", {
 		"channel": {"id": 10},
 		"playerAlias": {"id": 2},
-		"message": JSON.stringify({"k": "ready_request", "p": {"user_id": "2", "ready": true}}),
+		"message": JSON.stringify({"v": "3", "k": "ready_request", "p": {"user_id": "2", "ready": true}}),
 	})
 	sw._channel_id = 20
 	sw._lobby = {"id": "20", "host_id": "1", "status": "waiting"}
@@ -445,7 +445,7 @@ func _initialize() -> void:
 	await jg_tb.call("_on_socket_message", "v1.channels.message", {
 		"channel": {"id": 10},
 		"playerAlias": {"id": 3},
-		"message": JSON.stringify({"k": "join", "p": {"user_id": "3", "display_name": "THIRD"}}),
+		"message": JSON.stringify({"v": "3", "k": "join", "p": {"user_id": "3", "display_name": "THIRD"}}),
 	})
 	_check(not (jg_tb.get("_roster") as Dictionary).has("3"),
 			"P2-3: join rejected when _roster.size() >= settings.max_players")
@@ -453,7 +453,7 @@ func _initialize() -> void:
 	await jg_tb.call("_on_socket_message", "v1.channels.message", {
 		"channel": {"id": 10},
 		"playerAlias": {"id": 2},
-		"message": JSON.stringify({"k": "leave", "p": {"user_id": "2"}}),
+		"message": JSON.stringify({"v": "3", "k": "leave", "p": {"user_id": "2"}}),
 	})
 	_check(not (jg_tb.get("_kill_last_base") as Dictionary).has("2"),
 			"P3-1: leave erases uid from _kill_last_base")
@@ -509,6 +509,14 @@ func _initialize() -> void:
 		"message": JSON.stringify({"k": "shot", "v": "999", "p": {"id": "2"}}),
 	})
 	_check(pv_sig[0] == 0, "P2-E1: _on_socket_message drops explicit mismatched protocol version")
+	# [P3-2] A socket envelope with no version at all must be rejected too —
+	# the old `if msg.has("v") and ...` guard silently accepted these.
+	await pv_tb.call("_on_socket_message", "v1.channels.message", {
+		"channel": {"id": 1},
+		"playerAlias": {"id": 2},
+		"message": JSON.stringify({"k": "shot", "p": {"id": "2"}}),
+	})
+	_check(pv_sig[0] == 0, "P3-2: _on_socket_message drops unversioned envelope (missing v)")
 	await pv_tb.call("_on_socket_message", "v1.channels.message", {
 		"channel": {"id": 1},
 		"playerAlias": {"id": 2},

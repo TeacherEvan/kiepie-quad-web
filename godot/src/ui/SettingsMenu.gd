@@ -222,7 +222,9 @@ func _set_option(path: String, section: String, key: String, values: Array) -> v
 		return
 	var val := int(_effective_val(section, key, 0))
 	var idx := values.find(val)
-	opt.selected = idx if idx >= 0 else 0
+	# Clamp to valid range [0, item_count-1] — find() returns -1 if not found,
+	# and a stale saved value could exceed the current item count.
+	opt.selected = clampi(idx, 0, maxi(0, opt.item_count - 1))
 
 
 func _set_line(path: String, section: String, key: String, fallback: String) -> void:

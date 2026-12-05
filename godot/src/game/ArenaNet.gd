@@ -46,6 +46,9 @@ const REMOTE_PROJ_POOL_SIZE := 32
 var _remote_proj_pool: Array[Node3D] = []
 var _remote_proj_idx := 0
 var _spawn_applied := false
+## Cached vehicle assignment per peer (owner_id -> vehicle StringName).
+## Recomputed only on roster changes; avoids per-shot VehicleRegistry.resolve_for_player calls.
+var _peer_vehicle: Dictionary = {}
 
 
 func _ready() -> void:
@@ -382,11 +385,8 @@ func _spawn_remote_shot(p: Dictionary) -> void:
 			return
 		fresh_strikes.append(now)
 		_strike_log = fresh_strikes
-	var roster_keys: Array = Match.players.keys() if Match != null else []
-	var pref := ""
-	if Match != null and Match.players.has(owner_id) and Match.players[owner_id] is Dictionary:
-		pref = str((Match.players[owner_id] as Dictionary).get("vehicle", ""))
-	var vehicle := VehicleRegistry.resolve_for_player(owner_id, roster_keys, pref)
+	# Cached peer vehicle lookup (populated in _sync_roster).
+	var vehicle: StringName = _peer_vehicle.get(owner_id, VehicleRegistry.VEHICLE_BIKE)
 	var pogo := VehicleRegistry.is_pogo(vehicle)
 	var aston := VehicleRegistry.is_aston(vehicle)
 	var evan := VehicleRegistry.is_evan(vehicle)
@@ -498,15 +498,19 @@ func _acquire_remote_proj_raw(proj_script: GDScript) -> Node3D:
 
 
 func _sync_roster() -> void:
+	var roster_keys: Array = Match.players.keys() if Match != null else []
 	for uid in Match.players.keys():
 		var id := str(uid)
 		if id == Supabase.user_id:
 			continue
+		# Cache vehicle assignment for this peer.
+		var row: Dictionary = Match.players.get(uid, {})
+		var pref := str(row.get("vehicle", ""))
+		_peer_vehicle[id] = VehicleRegistry.resolve_for_player(id, roster_keys, pref)
 		if not _remote.has(id):
 			_create_remote(id)
 		else:
 			var rb: Node = _remote.get(id)
-			var row: Dictionary = Match.players.get(uid, {})
 			if is_instance_valid(rb) and rb.has_method("update_identity"):
 				rb.call("update_identity", str(row.get("display_name", "RIDER")),
 						str(row.get("color", "#40c8ff")))
@@ -522,3 +526,4 @@ func _sync_roster() -> void:
 			_death_gen.erase(id)
 			_local_dmg_shown_at.erase(id)
 			_victim_kill_at.erase(id)
+			_peer_vehicle.erase(id)

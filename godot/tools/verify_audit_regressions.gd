@@ -48,7 +48,7 @@ func _join_allowlist_and_channel_guards() -> void:
 	b.set("_roster", {"2": {"user_id": "2", "score": 0, "is_ready": false}})
 	b.set("_channel_id", 1)
 	b.set("_channel", null)
-	var forged := JSON.stringify({"k": "join", "p": {
+	var forged := JSON.stringify({"v": "3", "k": "join", "p": {
 			"user_id": "2", "display_name": "RIDER", "color": "#00ff00",
 			"laps": 99, "kills": 99, "score": 99, "is_ready": true}})
 	await b.call("_on_socket_message", "v1.channels.message",
@@ -62,7 +62,7 @@ func _join_allowlist_and_channel_guards() -> void:
 	r2["laps"] = 2
 	r2["kills"] = 3
 	r2["score"] = 2
-	var join2 := JSON.stringify({"k": "join", "p": {"user_id": "2", "display_name": "RIDER"}})
+	var join2 := JSON.stringify({"v": "3", "k": "join", "p": {"user_id": "2", "display_name": "RIDER"}})
 	await b.call("_on_socket_message", "v1.channels.message",
 			{"playerAlias": {"id": 2}, "message": join2})
 	var row2: Dictionary = b.get("_roster")["2"] as Dictionary
@@ -74,19 +74,19 @@ func _join_allowlist_and_channel_guards() -> void:
 	var sig := [0]
 	b.connect("broadcast_received", func(_e: String, _p: Variant) -> void: sig[0] += 1)
 	b.leave_lobby_channel()
-	var join3 := JSON.stringify({"k": "join", "p": {"user_id": "2", "display_name": "RIDER"}})
+	var join3 := JSON.stringify({"v": "3", "k": "join", "p": {"user_id": "2", "display_name": "RIDER"}})
 	await b.call("_on_socket_message", "v1.channels.message",
 			{"playerAlias": {"id": 2}, "message": join3})
 	_check(b.get("_roster").is_empty() and sig[0] == 0,
 			"P1-3: join dropped after leave_lobby_channel (roster empty, 0 signals)")
 	await b.call("_on_socket_message", "v1.channels.message",
-			{"playerAlias": {"id": 2}, "message": JSON.stringify({"k": "bike_state", "p": {}})})
+			{"playerAlias": {"id": 2}, "message": JSON.stringify({"v": "3", "k": "bike_state", "p": {}})})
 	await b.call("_on_socket_message", "v1.channels.message",
-			{"playerAlias": {"id": 2}, "message": JSON.stringify({"k": "shot", "p": {"id": "2"}})})
+			{"playerAlias": {"id": 2}, "message": JSON.stringify({"v": "3", "k": "shot", "p": {"id": "2"}})})
 	await b.call("_on_socket_message", "v1.channels.message",
-			{"playerAlias": {"id": 2}, "message": JSON.stringify({"k": "hurt", "p": {"victim": "2", "amount": 30}})})
+			{"playerAlias": {"id": 2}, "message": JSON.stringify({"v": "3", "k": "hurt", "p": {"victim": "2", "amount": 30}})})
 	await b.call("_on_socket_message", "v1.channels.message",
-			{"playerAlias": {"id": 2}, "message": JSON.stringify({"k": "kill", "p": {"victim": "2", "killer": "1"}})})
+			{"playerAlias": {"id": 2}, "message": JSON.stringify({"v": "3", "k": "kill", "p": {"victim": "2", "killer": "1"}})})
 	_check(b.get("_roster").is_empty() and sig[0] == 0,
 			"P1-3: bike_state/shot/hurt/kill dropped after leave_lobby_channel (roster empty, 0 signals)")
 	b.free()
@@ -101,7 +101,7 @@ func _state_spoof() -> void:
 			"2": {"user_id": "2", "score": 0}})
 	b.set("_channel_id", 1)
 	b.set("_channel", null)
-	var forged := JSON.stringify({"k": "state", "p": {
+	var forged := JSON.stringify({"v": "3", "k": "state", "p": {
 		"lobby": {"status": "finished", "winner_id": "2"},
 		"roster": {"2": {"user_id": "2", "score": 999}}}})
 	await b.call("_on_socket_message", "v1.channels.message",
@@ -112,7 +112,7 @@ func _state_spoof() -> void:
 			int((roster["2"] as Dictionary).get("score", 0)) == 0,
 			"guest cannot forge authoritative state")
 	# P1-1: host ignores its own stale state echo; guest applies monotonic host state
-	var host_echo := JSON.stringify({"k": "state", "p": {
+	var host_echo := JSON.stringify({"v": "3", "k": "state", "p": {
 		"seq": 1,
 		"lobby": {"status": "playing", "settings": {}},
 		"roster": {"2": {"user_id": "2", "score": 99}}}})
@@ -123,7 +123,7 @@ func _state_spoof() -> void:
 			"P1-1: host ignores its own echoed state frame")
 
 	b.set("user_id", "2")
-	var auth := JSON.stringify({"k": "state", "p": {
+	var auth := JSON.stringify({"v": "3", "k": "state", "p": {
 		"seq": 2,
 		"lobby": {"status": "playing", "settings": {}},
 		"roster": {"2": {"user_id": "2", "score": 7}}}})
@@ -132,7 +132,7 @@ func _state_spoof() -> void:
 	var roster2: Dictionary = b.get("_roster")
 	_check(int((roster2["2"] as Dictionary).get("score", 0)) == 7,
 			"authentic host state is applied on guest (positive control)")
-	var stale_seq := JSON.stringify({"k": "state", "p": {
+	var stale_seq := JSON.stringify({"v": "3", "k": "state", "p": {
 		"seq": 1,
 		"lobby": {"status": "playing", "settings": {}},
 		"roster": {"2": {"user_id": "2", "score": 1}}}})
@@ -143,7 +143,7 @@ func _state_spoof() -> void:
 			"P1-1: guest drops out-of-order host state (seq 1 <= 2)")
 	b.set("user_id", "1")
 	# forged join: payload names a user_id that is not the sender's alias
-	var forged_join := JSON.stringify({"k": "join", "p": {
+	var forged_join := JSON.stringify({"v": "3", "k": "join", "p": {
 		"user_id": "999", "display_name": "forger", "color": "#ff0000", "score": 9999}})
 	await b.call("_on_socket_message", "v1.channels.message",
 			{"playerAlias": {"id": 7}, "message": forged_join})
@@ -173,12 +173,12 @@ func _net_security_and_roster() -> void:
 		pg_events.append(d))
 
 	# F-01: guest cannot forge lobby_update; host lobby_update is relayed
-	var forged_lu := JSON.stringify({"k": "lobby_update", "p": {
+	var forged_lu := JSON.stringify({"v": "3", "k": "lobby_update", "p": {
 		"lobby": {"status": "finished", "winner_id": "2", "host_id": "2"}}})
 	await b.call("_on_socket_message", "v1.channels.message",
 			{"playerAlias": {"id": 2}, "message": forged_lu})
 	_check(relayed.is_empty(), "F-01: guest forged lobby_update is dropped")
-	var host_lu := JSON.stringify({"k": "lobby_update", "p": {
+	var host_lu := JSON.stringify({"v": "3", "k": "lobby_update", "p": {
 		"lobby": {"status": "playing", "host_id": "1"}}})
 	await b.call("_on_socket_message", "v1.channels.message",
 			{"playerAlias": {"id": 1}, "message": host_lu})
@@ -187,7 +187,7 @@ func _net_security_and_roster() -> void:
 	relayed.clear()
 
 	# F-03: non-victim cannot spoof kill; victim's own kill is relayed
-	var spoof_kill := JSON.stringify({"k": "kill", "p": {
+	var spoof_kill := JSON.stringify({"v": "3", "k": "kill", "p": {
 		"killer": "1", "victim": "2", "token": "forged-tok"}})
 	await b.call("_on_socket_message", "v1.channels.message",
 			{"playerAlias": {"id": 3}, "message": spoof_kill})
@@ -199,7 +199,7 @@ func _net_security_and_roster() -> void:
 	relayed.clear()
 
 	# F-05: ready_request with missing playerAlias or mismatched alias is dropped
-	var ready_msg := JSON.stringify({"k": "ready_request", "p": {
+	var ready_msg := JSON.stringify({"v": "3", "k": "ready_request", "p": {
 		"user_id": "2", "ready": true}})
 	await b.call("_on_socket_message", "v1.channels.message", {"message": ready_msg})
 	var r_after_empty: Dictionary = b.get("_roster")
@@ -227,7 +227,7 @@ func _net_security_and_roster() -> void:
 		"3": {"user_id": "3", "score": 0},
 	})
 	pg_events.clear()
-	var leave_msg := JSON.stringify({"k": "leave", "p": {"user_id": "3"}})
+	var leave_msg := JSON.stringify({"v": "3", "k": "leave", "p": {"user_id": "3"}})
 	await b.call("_on_socket_message", "v1.channels.message",
 			{"playerAlias": {"id": 3}, "message": leave_msg})
 	for ev in pg_events:
@@ -261,7 +261,7 @@ func _net_security_and_roster() -> void:
 	b.set("_roster", {"2": {"user_id": "2", "vehicle": "AstonMartin", "score": 0}})
 	await b.call("_on_socket_message", "v1.channels.message", {
 		"playerAlias": {"id": 2},
-		"message": JSON.stringify({"k": "join", "p": {"user_id": "2", "display_name": "RIDER"}}),
+		"message": JSON.stringify({"v": "3", "k": "join", "p": {"user_id": "2", "display_name": "RIDER"}}),
 	})
 	var row_veh: Dictionary = b.get("_roster")["2"] as Dictionary
 	_check(str(row_veh.get("vehicle", "")) == "AstonMartin",

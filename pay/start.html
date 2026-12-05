@@ -32,7 +32,7 @@
   <p class="sub">Unlock supporter rides &amp; keep the arena growing.</p>
   <div class="note" id="note">Loading…</div>
 
-  <div id="products"></div>
+  <div id="products" role="radiogroup" aria-label="Supporter unlocks"></div>
 
   <div class="currow" id="currow" hidden></div>
   <input id="email" type="email" inputmode="email" autocomplete="email"
@@ -53,12 +53,13 @@
 'use strict';
 var sel = null, cur = null, cfg = null;
 var $ = function (id) { return document.getElementById(id); };
+var isHttps = function (u) { return /^https:\/\//i.test(String(u || '')); };
 
-function heart(it) {
+function heart(it, id) {
   var d = document.createElement('div');
-  d.className = 'card' + (sel === it.id ? ' sel' : '');
+  d.className = 'card' + (sel === id ? ' sel' : '');
   d.setAttribute('role', 'radio');
-  d.setAttribute('aria-checked', sel === it.id ? 'true' : 'false');
+  d.setAttribute('aria-checked', sel === id ? 'true' : 'false');
   d.tabIndex = 0;
   var h = document.createElement('h2'); h.textContent = it.label; d.appendChild(h);
   var box = document.createElement('div'); box.className = 'price';
@@ -69,7 +70,7 @@ function heart(it) {
   }
   box.textContent = parts.join(' · ');
   d.appendChild(box);
-  var go = function () { sel = it.id; $('go').disabled = false; render(); };
+  var go = function () { sel = id; $('go').disabled = false; render(); };
   d.addEventListener('click', go);
   d.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
   return d;
@@ -137,13 +138,13 @@ fetch('/api/paystack/config').then(function (r) { return r.json(); }).then(funct
   if (cfg.currencies.indexOf(qc) < 0) qc = 'ZAR';
   sel = qp; cur = qc; render(); $('go').disabled = !sel;
   var d = $('don'), links = $('donlinks'), any = false;
-  if (cfg.donations && cfg.donations.paypal) {
+  if (cfg.donations && isHttps(cfg.donations.paypal)) {
     any = true;
     var a = document.createElement('a'); a.className = 'btn'; a.href = cfg.donations.paypal;
     a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = 'Donate via PayPal';
     links.appendChild(a);
   }
-  if (cfg.donations && cfg.donations.wise) {
+  if (cfg.donations && isHttps(cfg.donations.wise)) {
     any = true;
     var w = document.createElement('a'); w.className = 'btn'; w.href = cfg.donations.wise;
     w.target = '_blank'; w.rel = 'noopener noreferrer'; w.textContent = 'Donate via Wise';

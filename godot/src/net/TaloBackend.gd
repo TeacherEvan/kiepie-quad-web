@@ -996,7 +996,9 @@ func _on_socket_message(res: String, data: Dictionary) -> void:
 	if not (parsed is Dictionary):
 		return
 	var msg: Dictionary = parsed as Dictionary
-	if msg.has("v") and str(msg.get("v", "")) != PROTOCOL_VERSION:
+	# Strict protocol version: message MUST carry "v" matching PROTOCOL_VERSION.
+	# Missing or mismatched versions are silently dropped (no fallback to v2).
+	if not msg.has("v") or str(msg.get("v", "")) != PROTOCOL_VERSION:
 		return
 	var kind := str(msg.get("k", ""))
 	var payload: Variant = msg.get("p", {})

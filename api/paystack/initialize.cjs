@@ -1,10 +1,7 @@
 'use strict';
 
-const { setImmediate: _unused } = require('node:timers');
-void _unused;
-
-const { isProduct, isCurrency, mintReference, siteOrigin } = require('../lib/pricing.js');
-const { badRequest, clientIp, logLine, rateLimit, readJsonBody, sendJson } = require('../lib/http.js');
+const { isProduct, isCurrency, mintReference, siteOrigin } = require('../lib/pricing.cjs');
+const { badRequest, clientIp, logLine, rateLimit, readJsonBody, sendJson } = require('../lib/http.cjs');
 const SECRET = () => process.env.PAYSTACK_SECRET_KEY || '';
 
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,20}$/;
@@ -14,6 +11,12 @@ module.exports = async (req, res) => {
 		res.statusCode = 405;
 		res.setHeader('Allow', 'POST');
 		res.end();
+		return;
+	}
+	// Documented kill switch: a disabled paywall is short-circuited before any
+	// rate-limit bookkeeping or upstream call.
+	if (process.env.PAYWALL_ENABLED === '0') {
+		sendJson(res, 503, { ok: false, error: 'Checkout unavailable' });
 		return;
 	}
 	if (!SECRET()) {
@@ -48,7 +51,7 @@ module.exports = async (req, res) => {
 	}
 
 	// Price + currency NEVER come from the client: constants only.
-	const defs = require('../lib/pricing.js').PRODUCTS[product];
+	const defs = require('../lib/pricing.cjs').PRODUCTS[product];
 	const amount = defs.prices[currency];
 	const origin = siteOrigin(req);
 	if (!origin) {
@@ -59,7 +62,7 @@ module.exports = async (req, res) => {
 	const reference = mintReference(product, currency);
 	let paystack;
 	try {
-		const { paystackFetch } = require('../lib/http.js');
+		const { paystackFetch } = require('../lib/http.cjs');
 		const r = await paystackFetch('/transaction/initialize', SECRET(), {
 			method: 'POST',
 			body: {

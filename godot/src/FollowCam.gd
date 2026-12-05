@@ -263,7 +263,7 @@ func _process(delta: float) -> void:
 			_cam.position = jitter
 		else:
 			global_position += jitter
-		_shake = move_toward(_shake, 0.0, delta * 2.5)
+		_shake = move_toward(_shake, 0.0, dt * 2.5)
 	elif _cam != null and _cam.position != Vector3.ZERO:
 		_cam.position = Vector3.ZERO
 

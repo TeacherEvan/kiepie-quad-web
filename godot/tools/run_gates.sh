@@ -207,6 +207,27 @@ else
 	FAILED+=("web_hygiene")
 fi
 
+# Serverless Paystack handlers: module shapes, body parsing, limiter, IP trust.
+# Same offline contract as the Godot gates — no network, no live Talo key.
+note "== paystack_node"
+if ! command -v node >/dev/null 2>&1; then
+	note "   FAIL  node not present — payment suite cannot run (install Node.js)"
+	FAILED+=("paystack_node")
+else
+	timeout --foreground 60 node --test api/tests/paystack.test.mjs >"$LOGDIR/paystack_node.log" 2>&1
+	_node_rc=$?
+	# Node TAP summary lines are prefixed with '#' (older) or 'ℹ' (Node 22+).
+	if [ "$_node_rc" -eq 0 ] && grep -qE '^(#|ℹ) pass [1-9][0-9]*' "$LOGDIR/paystack_node.log" && grep -qE '^(#|ℹ) fail 0' "$LOGDIR/paystack_node.log"; then
+		note "   ok"
+		grep -E '^(#|ℹ) (tests|pass|fail)' "$LOGDIR/paystack_node.log" | sed 's/^/     /'
+		PASS=$((PASS + 1))
+	else
+		note "   FAIL  (rc=$_node_rc; log: $LOGDIR/paystack_node.log)"
+		cat "$LOGDIR/paystack_node.log" | sed 's/^/     /'
+		FAILED+=("paystack_node")
+	fi
+fi
+
 run_gate truth          truth_test.gd
 run_gate stability      verify_stability.gd
 run_gate touch          verify_touch.gd
