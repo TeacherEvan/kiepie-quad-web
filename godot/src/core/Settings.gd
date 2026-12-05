@@ -62,9 +62,13 @@ var _cfg := ConfigFile.new()
 var _web_back_installed := false
 var _back_poll_accum := 0.0
 var _scale_pending := false
+## Cached once at boot: the display/feature probes below are comparatively
+## expensive and KiepieBike queries effective_max_fps() every physics tick.
+var _mobile_web_cached := false
 
 
 func _ready() -> void:
+	_mobile_web_cached = _compute_mobile_web()
 	_ensure_audio_buses()
 	_load()
 	apply_all()
@@ -80,7 +84,7 @@ func _ready() -> void:
 	call_deferred("_sync_mobile_scale")
 
 
-func _is_mobile_web() -> bool:
+func _compute_mobile_web() -> bool:
 	if DisplayServer.get_name() == "headless":
 		return false
 	return OS.has_feature("web") and (
@@ -89,6 +93,10 @@ func _is_mobile_web() -> bool:
 		or OS.has_feature("web_ios")
 		or OS.has_feature("mobile")
 	)
+
+
+func _is_mobile_web() -> bool:
+	return _mobile_web_cached
 
 
 func _is_mobile_auto() -> bool:
@@ -294,8 +302,9 @@ func effective_max_fps() -> int:
 
 func _apply_resolution_scale() -> void:
 	var fps := effective_max_fps()
-	if fps > 0:
-		Engine.max_fps = fps
+	# 0 is Godot's uncapped sentinel: skipping the write left the previous cap
+	# in place when a player chose "Unlimited" again.
+	Engine.max_fps = maxi(0, fps)
 	var vp := get_viewport()
 	if vp != null:
 		var scale := effective_resolution_scale()

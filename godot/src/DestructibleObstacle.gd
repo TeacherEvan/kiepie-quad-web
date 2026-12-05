@@ -14,6 +14,7 @@ signal respawned(obstacle_name: String)
 const VFX := preload("res://src/game/VfxFactory.gd")
 const MAX_OBSTACLE_DEBRIS := 24
 const RESPAWN_TIME := 60.0  # seconds
+const DEBRIS_LIFETIME := 9.0  # seconds; caps tree churn from chained blasts
 
 @export var max_health := 60.0
 @export var debris_pieces := 5
@@ -34,6 +35,7 @@ var _health := 60.0
 var _body_size := Vector3.ONE
 var _damage_mat: StandardMaterial3D = null
 var _respawn_timer: Timer = null
+var _debris_timers: Array[Timer] = []
 
 static var _debris_meshes: Array[BoxMesh] = []
 static var _debris_shapes: Array[BoxShape3D] = []
@@ -186,6 +188,17 @@ func smash(impulse: Vector3 = Vector3.ZERO) -> void:
 					+ Vector3(0.0, rng.randf_range(1.5, 3.5), 0.0) + impulse * 0.20
 			chunk.angular_velocity = Vector3(rng.randf_range(-5.0, 5.0),
 					rng.randf_range(-5.0, 5.0), rng.randf_range(-5.0, 5.0))
+			# 9 s debris lifetime cap — prevents tree churn from chained blasts.
+			var dtimer := Timer.new()
+			dtimer.one_shot = true
+			dtimer.wait_time = DEBRIS_LIFETIME
+			dtimer.timeout.connect(func() -> void:
+				if is_instance_valid(chunk):
+					chunk.queue_free()
+			)
+			chunk.add_child(dtimer)
+			dtimer.start()
+			_debris_timers.append(dtimer)
 	# Cap the shared debris group so a chained barrier blast cannot explode it.
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree != null:
@@ -220,6 +233,25 @@ func smash(impulse: Vector3 = Vector3.ZERO) -> void:
 
 
 func _on_respawn_timeout() -> void:
+	# Occupied respawn deferral: if a bike or hazard is on top of the spawn
+	# volume, defer by 2 s and re-check. Prevents clipping through players.
+	var space := get_world_3d()
+	if space != null:
+		var shape := BoxShape3D.new()
+		shape.size = _body_size
+		var params := PhysicsShapeQueryParameters3D.new()
+		params.shape_rid = shape.get_rid()
+		params.transform = global_transform
+		params.collision_mask = 1 | 2  # layer 1 = bikes, layer 2 = hazards
+		params.exclude = [get_rid()]
+		var overlap := space.direct_space_state.intersect_shape(params, 1)
+		if not overlap.is_empty():
+			# Defer respawn by 2 s.
+			if _respawn_timer != null:
+				_respawn_timer.wait_time = 2.0
+				_respawn_timer.start()
+			return
+
 	_intact = true
 	_health = max_health
 	collision_layer = 1

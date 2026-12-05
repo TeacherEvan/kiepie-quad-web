@@ -124,6 +124,7 @@ func _exit_tree() -> void:
 
 func _build_flames() -> void:
 	if _flames:
+		remove_child(_flames)
 		_flames.queue_free()
 	var p := GPUParticles3D.new()
 	p.name = "ExhaustFlames"

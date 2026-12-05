@@ -85,6 +85,18 @@ func _run() -> void:
 			"apply_mobile_fps_cap() sets Engine.max_fps to 50 (got %d)" % Engine.max_fps)
 	Engine.max_fps = prev_fps
 
+	# P1-2: "Unlimited" (0) is Godot's uncapped sentinel and must NOT be skipped.
+	# Regression for 30 -> 0: the old `if fps > 0` guard left the engine capped.
+	var fps_prior := Engine.max_fps
+	settings.call("set_value", "video", "max_fps", 30)
+	_check(Engine.max_fps == 30,
+			"P1-2: video/max_fps=30 caps Engine.max_fps (got %d)" % Engine.max_fps)
+	settings.call("set_value", "video", "max_fps", 0)
+	_check(Engine.max_fps == 0,
+			"P1-2: video/max_fps=0 uncaps Engine.max_fps (got %d)" % Engine.max_fps)
+	Engine.max_fps = fps_prior
+	settings.call("set_value", "video", "max_fps", 0)
+
 	# flip_controls setting defaults to false.
 	_check(bool(settings.call("get_value", "controls", "flip_controls", false)) == false,
 			"flip_controls defaults to false")
