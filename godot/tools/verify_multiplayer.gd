@@ -251,7 +251,7 @@ func _run() -> void:
 		pg_updates[0] += 1)
 
 	# Float-parsed JSON alias IDs (e.g. 23456789.0) must match integer string IDs cleanly
-	var guest_bike := JSON.stringify({"k": "bike_state", "p": {
+	var guest_bike := JSON.stringify({"v": "3", "k": "bike_state", "p": {
 		"id": "23456789", "p": [1.0, 0.6, 2.0], "r": [0.0, 0.0, 0.0, 1.0], "d": false}})
 	await tb.call("_on_socket_message", "v1.channels.message", {
 		"channel": {"id": 42.0},
@@ -263,7 +263,7 @@ func _run() -> void:
 			"TaloBackend relays guest bike_state to ArenaNet as 'state' (incl. large float JSON alias IDs)")
 
 	# Host bike_state must relay to peers WITHOUT triggering lobby/roster postgres_change spam
-	var host_bike := JSON.stringify({"k": "bike_state", "p": {
+	var host_bike := JSON.stringify({"v": "3", "k": "bike_state", "p": {
 		"id": "12345678", "p": [5.0, 0.6, -3.0], "r": [0.0, 0.0, 0.0, 1.0], "d": false}})
 	await tb.call("_on_socket_message", "v1.channels.message", {
 		"channel": {"id": 42.0},
@@ -274,7 +274,7 @@ func _run() -> void:
 			"TaloBackend relays host bike_state without triggering lobby/roster state churn")
 
 	# Spoofed bike_state claiming another user's id must be dropped
-	var spoof_bike := JSON.stringify({"k": "bike_state", "p": {
+	var spoof_bike := JSON.stringify({"v": "3", "k": "bike_state", "p": {
 		"id": "12345678", "p": [99.0, 0.6, 99.0], "r": [0.0, 0.0, 0.0, 1.0], "d": false}})
 	await tb.call("_on_socket_message", "v1.channels.message", {
 		"channel": {"id": 42.0},
@@ -284,7 +284,7 @@ func _run() -> void:
 	_check(received.size() == 2, "TaloBackend drops bike_state whose id disagrees with sender alias")
 
 	# Victim-authoritative "hurt" relay: only the victim's own alias passes, dmg in 1..500
-	var hurt_ok := JSON.stringify({"k": "hurt", "p": {
+	var hurt_ok := JSON.stringify({"v": "3", "k": "hurt", "p": {
 		"victim": "23456789", "attacker": "12345678", "dmg": 45}})
 	await tb.call("_on_socket_message", "v1.channels.message", {
 		"channel": {"id": 42.0},
@@ -295,7 +295,7 @@ func _run() -> void:
 			and int((received[2][1] as Dictionary).get("dmg", 0)) == 45,
 			"TaloBackend relays authentic victim-authored 'hurt' telemetry")
 
-	var hurt_spoof := JSON.stringify({"k": "hurt", "p": {
+	var hurt_spoof := JSON.stringify({"v": "3", "k": "hurt", "p": {
 		"victim": "12345678", "attacker": "12345678", "dmg": 45}})
 	await tb.call("_on_socket_message", "v1.channels.message", {
 		"channel": {"id": 42.0},
@@ -304,7 +304,7 @@ func _run() -> void:
 	})
 	_check(received.size() == 3, "TaloBackend drops third-party 'hurt' whose victim disagrees with sender alias")
 
-	var hurt_bad_dmg := JSON.stringify({"k": "hurt", "p": {
+	var hurt_bad_dmg := JSON.stringify({"v": "3", "k": "hurt", "p": {
 		"victim": "23456789", "attacker": "12345678", "dmg": 9999}})
 	await tb.call("_on_socket_message", "v1.channels.message", {
 		"channel": {"id": 42.0},
