@@ -19,6 +19,9 @@ def main() -> int:
     if not vi.is_file():
         failures.append("missing .vercelignore")
     else:
+        vi_lines = [ln.strip() for ln in vi.read_text(encoding="utf-8").splitlines()]
+        if "*" in vi_lines:
+            failures.append(".vercelignore must use root-anchored '/*' instead of bare '*' (Vercel CLI skips subdirs on bare '*')")
         try:
             files = subprocess.check_output(["git", "ls-files"], cwd=ROOT, stderr=subprocess.DEVNULL).decode().splitlines()
             p = subprocess.run(

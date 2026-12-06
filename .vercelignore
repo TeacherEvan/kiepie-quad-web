@@ -1,13 +1,9 @@
-# Strict allowlist: ship ONLY the Web runtime bundle and static media to Vercel.
-# Blocks source code, Blender/STL assets, Godot project files, CI, and audit reports.
-*
-!index.*
-!favicon.ico
-!web-assets/
-!web-assets/**
-!api/
-!api/**
-api/tests/
-api/tests/**
-!pay/
-!pay/**
+# Strict allowlist: ship ONLY the Web runtime bundle, static media, pay pages, and Paystack API to Vercel.
+# Use root-anchored /* (NEVER bare *) so Vercel CLI traverses !/api, !/pay, and !/web-assets.
+/*
+!/index.*
+!/favicon.ico
+!/web-assets
+!/api
+/api/tests
+!/pay
