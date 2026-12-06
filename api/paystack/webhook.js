@@ -10,10 +10,10 @@
 
 const crypto = require('node:crypto');
 const { parseReference } = require('../_lib/pricing.js');
-const { sendJson, logLine } = require('../_lib/http.js');
+const { sendJson, logLine, hasUsableSecret } = require('../_lib/http.js');
 
-// Shared secret from env; empty → webhook disabled (returns 503).
-const SECRET = () => process.env.PAYSTACK_SECRET_KEY || '';
+// Shared secret from env; empty or [SENSITIVE] placeholder → webhook disabled (returns 503).
+const SECRET = () => (hasUsableSecret(process.env.PAYSTACK_SECRET_KEY) ? process.env.PAYSTACK_SECRET_KEY.trim() : '');
 
 const MAX_BODY_BYTES = 16384;
 

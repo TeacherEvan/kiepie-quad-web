@@ -1,8 +1,8 @@
 'use strict';
 
 const { assertPayMatches, parseReference } = require('../_lib/pricing.js');
-const { badRequest, clientIp, logLine, rateLimit, readJsonBody, sendJson } = require('../_lib/http.js');
-const SECRET = () => process.env.PAYSTACK_SECRET_KEY || '';
+const { badRequest, clientIp, logLine, rateLimit, readJsonBody, sendJson, hasUsableSecret } = require('../_lib/http.js');
+const SECRET = () => (hasUsableSecret(process.env.PAYSTACK_SECRET_KEY) ? process.env.PAYSTACK_SECRET_KEY.trim() : '');
 
 module.exports = async (req, res) => {
 	if (req.method !== 'POST') {

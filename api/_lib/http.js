@@ -188,8 +188,15 @@ function rateLimit(ip, key, max, windowMs) {
 	return true;
 }
 
+function hasUsableSecret(val) {
+	const s = typeof val === 'string' ? val.trim() : '';
+	if (s.length < 8) return false;
+	if (/^\[?SENSITIVE\]?$/i.test(s)) return false;
+	return true;
+}
+
 /** fetch with timeout to Paystack */
-module.exports = { API_PREFIX, sendJson, badRequest, logLine, readJsonBody, clientIp, rateLimit };
+module.exports = { API_PREFIX, sendJson, badRequest, logLine, readJsonBody, clientIp, rateLimit, hasUsableSecret };
 
 /** convenience passthrough to keep callers terse */
 module.exports.paystackFetch = async function paystackFetch(path, secret, opts = {}) {

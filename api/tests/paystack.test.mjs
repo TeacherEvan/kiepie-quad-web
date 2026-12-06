@@ -16,6 +16,7 @@ const http = require('../_lib/http.js');
 const pricing = require('../_lib/pricing.js');
 const initialize = require('../paystack/initialize.js');
 const config = require('../paystack/config.js');
+const verify = require('../paystack/verify.js');
 const webhook = require('../paystack/webhook.js');
 const paystackDir = path.dirname(fileURLToPath(new URL('../paystack/initialize.js', import.meta.url)));
 const apiPkgPath = fileURLToPath(new URL('../package.json', import.meta.url));
@@ -296,6 +297,32 @@ test('initialize: returns 400 with ZAR guidance when Paystack rejects unsupporte
 		restoreEnv('PAYWALL_ENABLED', prevEnabled);
 		restoreEnv('PAYSTACK_SECRET_KEY', prevSecret);
 		restoreEnv('KIEPIE_RATE_DISABLE', prevRate);
+	}
+});
+
+test('hasUsableSecret rejects [SENSITIVE] placeholder across config/initialize/verify/webhook', async () => {
+	const prevSecret = process.env.PAYSTACK_SECRET_KEY;
+	const prevEnabled = process.env.PAYWALL_ENABLED;
+	process.env.PAYSTACK_SECRET_KEY = '[SENSITIVE]';
+	delete process.env.PAYWALL_ENABLED;
+	try {
+		assert.equal(http.hasUsableSecret('[SENSITIVE]'), false);
+		assert.equal(http.hasUsableSecret('short'), false);
+		assert.equal(http.hasUsableSecret('sk_live_' + 'a'.repeat(40)), true);
+
+		const cfgRes = mockRes();
+		await config({ method: 'GET' }, cfgRes);
+		assert.equal(cfgRes.statusCode, 200);
+		assert.equal(JSON.parse(cfgRes.body).enabled, false);
+
+		for (const handler of [initialize, verify, webhook]) {
+			const res = mockRes();
+			await handler({ method: 'POST', headers: {}, body: {} }, res);
+			assert.equal(res.statusCode, 503);
+		}
+	} finally {
+		restoreEnv('PAYSTACK_SECRET_KEY', prevSecret);
+		restoreEnv('PAYWALL_ENABLED', prevEnabled);
 	}
 });
 

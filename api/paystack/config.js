@@ -1,7 +1,7 @@
 'use strict';
 
 const { PRODUCTS, CURRENCIES, SUPPORT_NOTE } = require('../_lib/pricing.js');
-const { sendJson, logLine } = require('../_lib/http.js');
+const { sendJson, logLine, hasUsableSecret } = require('../_lib/http.js');
 
 // Defense-in-depth: never publish a non-HTTPS donation destination.
 const httpsUrl = (value) => {
@@ -17,7 +17,7 @@ module.exports = async (req, res) => {
 		return;
 	}
 	const enabled =
-		!!process.env.PAYSTACK_SECRET_KEY && process.env.PAYWALL_ENABLED !== '0';
+		hasUsableSecret(process.env.PAYSTACK_SECRET_KEY) && process.env.PAYWALL_ENABLED !== '0';
 
 	const products = {};
 	for (const [id, p] of Object.entries(PRODUCTS)) {
