@@ -9,6 +9,7 @@ function sendJson(res, status, obj) {
 	res.statusCode = status;
 	res.setHeader('Content-Type', 'application/json; charset=utf-8');
 	res.setHeader('Cache-Control', 'no-store');
+	res.setHeader('X-Content-Type-Options', 'nosniff');
 	res.end(body);
 }
 
@@ -200,8 +201,10 @@ module.exports.paystackFetch = async function paystackFetch(path, secret, opts =
 			headers: {
 				Authorization: 'Bearer ' + secret,
 				'Content-Type': 'application/json',
+				'User-Agent': 'Mozilla/5.0 (compatible; KiepieQuad/1.0)',
 			},
 			body: opts.body ? JSON.stringify(opts.body) : undefined,
+			redirect: 'error',
 			signal: ctrl.signal,
 		});
 	} finally {

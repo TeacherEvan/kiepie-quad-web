@@ -4,7 +4,7 @@ Concrete done-vs-pending ledger. Companion to [project-plan.md](project-plan.md)
 navigation in [index.md](index.md). Statuses are evidence-backed: commit hashes,
 gate names, or live checks — not assumptions.
 
-**Last verified:** 2026-12-05 — full gate suite **35/35** green (`scene_sync OK`, `web_hygiene OK`, `payment_pricing OK`, `touch_multitouch` xvfb 0 failures, `gdunit` 6/6), `node --test api/tests/paystack.test.mjs` **14/14**, `check_web_hygiene.py OK`; payment surface is CommonJS (`api/lib/{pricing,http}.cjs`, `api/paystack/*.cjs`) and `flip_controls` swaps screen anchors only.
+**Last verified:** 2026-12-06 — payment surface converted from `.cjs` (which Vercel ignores with 404) to CommonJS `.js` (`api/package.json` `{"type":"commonjs"}`, `api/_lib/{pricing,http}.js`, `api/paystack/*.js`), `api/tests/` excluded in `.vercelignore`, `node --test api/tests/paystack.test.mjs`, `check_web_hygiene.py OK`, and `run_gates.sh --no-build` 35/35 green.
 
 ## 2026-12-05 — Gate-suite recovery after the payment CJS conversion
 

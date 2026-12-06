@@ -1,7 +1,7 @@
 'use strict';
 
-const { PRODUCTS, CURRENCIES, SUPPORT_NOTE } = require('../lib/pricing.cjs');
-const { sendJson, logLine } = require('../lib/http.cjs');
+const { PRODUCTS, CURRENCIES, SUPPORT_NOTE } = require('../_lib/pricing.js');
+const { sendJson, logLine } = require('../_lib/http.js');
 
 // Defense-in-depth: never publish a non-HTTPS donation destination.
 const httpsUrl = (value) => {

@@ -9,8 +9,8 @@
 // claim of cross-instance revocation.
 
 const crypto = require('node:crypto');
-const { parseReference } = require('../lib/pricing.cjs');
-const { sendJson, logLine } = require('../lib/http.cjs');
+const { parseReference } = require('../_lib/pricing.js');
+const { sendJson, logLine } = require('../_lib/http.js');
 
 // Shared secret from env; empty → webhook disabled (returns 503).
 const SECRET = () => process.env.PAYSTACK_SECRET_KEY || '';
@@ -101,9 +101,10 @@ async function webhookHandler(req, res) {
 		return;
 	}
 
-	// Paystack wraps the transaction in data; body.reference was never sent.
+	// Paystack wraps the transaction in data; refund.processed uses transaction_reference.
 	const data = body && typeof body.data === 'object' && body.data ? body.data : {};
-	const reference = typeof data.reference === 'string' ? data.reference.trim() : '';
+	const rawRef = data.transaction_reference || data.reference;
+	const reference = typeof rawRef === 'string' ? rawRef.trim() : '';
 	const event = typeof body.event === 'string' ? body.event : '';
 
 	if (!reference) {

@@ -149,18 +149,18 @@ godot-4.3 --headless --path godot --export-release "Web" "$PWD/web/index.html"
 ## Payment / paywall invariants (added 2026-12-04)
 
 - `api/` is the Node.js Vercel payment surface; `pay/` are the two server-priced HTML pages.
-  `api/lib/pricing.cjs` is the **single source of truth** for product ids, vehicle mapping,
+  `api/_lib/pricing.js` is the **single source of truth** for product ids, vehicle mapping,
   prices and the `kp-<product>-<currency>-<uuid>` reference grammar — never hardcode amounts
   in `MainMenu.gd` or `pay/*.html`. `verify_payment_pricing.gd` greps these constants and
   `api/tests/paystack.test.mjs` (`node --test`, zero deps) exercises the runtime behavior.
-- Vercel pre-parses `req.body` before legacy `(req,res)` handlers: `api/lib/http.cjs`
+- Vercel pre-parses `req.body` before legacy `(req,res)` handlers: `api/_lib/http.js`
   `readJsonBody()` must inspect `req.body` first and only fall back to stream reading when it
   is undefined and `!req.readableEnded` (a bare `req.on('data')` hangs to a 504).
   `clientIp()` must prefer `x-real-ip` / `x-vercel-forwarded-for` over spoofable
   `x-forwarded-for[0]`; `rateLimit()` sweeps expired/empty buckets and caps the Map;
   `siteOrigin()` must not trust `x-forwarded-host`.
-- `api/paystack/webhook.js` is a **pure CommonJS Vercel `(req,res)` handler** with
-  `config = { api: { bodyParser: false } }`, length-checked HMAC-SHA512, `body.data.reference`
+- `api/paystack/webhook.js` is a **pure CommonJS Vercel `(req,res)` handler** (`api/package.json` `{"type":"commonjs"}`; NEVER `.cjs` — Vercel ignores `.cjs`) with
+  `config = { api: { bodyParser: false } }`, length-checked HMAC-SHA512, `data.transaction_reference || data.reference`
   and an event allowlist. It is log-only: no `/tmp` tombstone, no cross-Lambda revocation claim.
   Refund state (plan O8) stays deferred until a KV/DB store exists. `config.js` must never
   serialize `KIEPIE_WEBHOOK_URL`.

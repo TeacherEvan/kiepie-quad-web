@@ -1,7 +1,7 @@
 'use strict';
 
-const { isProduct, isCurrency, mintReference, siteOrigin } = require('../lib/pricing.cjs');
-const { badRequest, clientIp, logLine, rateLimit, readJsonBody, sendJson } = require('../lib/http.cjs');
+const { isProduct, isCurrency, mintReference, siteOrigin } = require('../_lib/pricing.js');
+const { badRequest, clientIp, logLine, rateLimit, readJsonBody, sendJson } = require('../_lib/http.js');
 const SECRET = () => process.env.PAYSTACK_SECRET_KEY || '';
 
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,20}$/;
@@ -51,7 +51,7 @@ module.exports = async (req, res) => {
 	}
 
 	// Price + currency NEVER come from the client: constants only.
-	const defs = require('../lib/pricing.cjs').PRODUCTS[product];
+	const defs = require('../_lib/pricing.js').PRODUCTS[product];
 	const amount = defs.prices[currency];
 	const origin = siteOrigin(req);
 	if (!origin) {
@@ -62,7 +62,7 @@ module.exports = async (req, res) => {
 	const reference = mintReference(product, currency);
 	let paystack;
 	try {
-		const { paystackFetch } = require('../lib/http.cjs');
+		const { paystackFetch } = require('../_lib/http.js');
 		const r = await paystackFetch('/transaction/initialize', SECRET(), {
 			method: 'POST',
 			body: {
@@ -83,6 +83,10 @@ module.exports = async (req, res) => {
 
 	if (!paystack || paystack.status !== true || !paystack.data || typeof paystack.data.authorization_url !== 'string') {
 		logLine('init_rejected', { product, currency });
+		if (paystack && typeof paystack.message === 'string' && /currency/i.test(paystack.message)) {
+			sendJson(res, 400, { ok: false, error: 'Selected currency is not enabled — please pay in ZAR.' });
+			return;
+		}
 		sendJson(res, 502, { ok: false, error: 'Checkout is temporarily unavailable' });
 		return;
 	}

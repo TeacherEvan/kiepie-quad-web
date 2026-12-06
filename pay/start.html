@@ -112,7 +112,7 @@ function start() {
         j.authorization_url.lastIndexOf('https://checkout.paystack.com/', 0) === 0) {
       window.location.assign(j.authorization_url);
     } else {
-      fail('Checkout is not available right now — please try again soon.');
+      fail((j && typeof j.error === 'string' && j.error) ? j.error : 'Checkout is not available right now — please try again soon.');
       $('go').disabled = false;
     }
   }).catch(function () {

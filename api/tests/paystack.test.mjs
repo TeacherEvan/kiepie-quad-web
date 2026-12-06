@@ -12,12 +12,13 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
-const http = require('../lib/http.cjs');
-const pricing = require('../lib/pricing.cjs');
-const initialize = require('../paystack/initialize.cjs');
-const config = require('../paystack/config.cjs');
-const webhook = require('../paystack/webhook.cjs');
-const paystackDir = path.dirname(fileURLToPath(new URL('../paystack/initialize.cjs', import.meta.url)));
+const http = require('../_lib/http.js');
+const pricing = require('../_lib/pricing.js');
+const initialize = require('../paystack/initialize.js');
+const config = require('../paystack/config.js');
+const webhook = require('../paystack/webhook.js');
+const paystackDir = path.dirname(fileURLToPath(new URL('../paystack/initialize.js', import.meta.url)));
+const apiPkgPath = fileURLToPath(new URL('../package.json', import.meta.url));
 const startHtmlPath = fileURLToPath(new URL('../../pay/start.html', import.meta.url));
 
 function restoreEnv(name, value) {
@@ -34,9 +35,13 @@ function mockRes() {
 	};
 }
 
-test('every api/paystack/*.cjs loads and exports a function', () => {
-	const files = fs.readdirSync(paystackDir).filter((f) => f.endsWith('.cjs')).sort();
-	assert.deepEqual(files, ['config.cjs', 'initialize.cjs', 'verify.cjs', 'webhook.cjs']);
+test('every api/paystack/*.js loads and exports a function (zero .cjs, CommonJS api/package.json)', () => {
+	const cjsFiles = fs.readdirSync(paystackDir).filter((f) => f.endsWith('.cjs'));
+	assert.deepEqual(cjsFiles, [], 'Vercel ignores .cjs functions; use .js');
+	const pkg = JSON.parse(fs.readFileSync(apiPkgPath, 'utf8'));
+	assert.equal(pkg.type, 'commonjs');
+	const files = fs.readdirSync(paystackDir).filter((f) => f.endsWith('.js')).sort();
+	assert.deepEqual(files, ['config.js', 'initialize.js', 'verify.js', 'webhook.js']);
 	for (const file of files) {
 		const mod = require(path.join(paystackDir, file));
 		assert.equal(typeof mod, 'function', file + ' must export a Vercel handler function');
@@ -246,8 +251,51 @@ test('webhook: verifies raw body, reads data.reference and allowlists events', a
 		const badRes = mockRes();
 		await webhook({ method: 'POST', headers: { 'x-paystack-signature': 'deadbeef' }, body }, badRes);
 		assert.equal(badRes.statusCode, 401);
+
+		const txRefBody = JSON.stringify({ event: 'refund.processed', data: { transaction_reference: ref } });
+		const txRefRes = mockRes();
+		await webhook({ method: 'POST', headers: { 'x-paystack-signature': webhook.computeHmac(txRefBody) }, body: txRefBody }, txRefRes);
+		assert.equal(txRefRes.statusCode, 200);
+		assert.equal(JSON.parse(txRefRes.body).reference, ref);
+		assert.equal(txRefRes.headers['X-Content-Type-Options'], 'nosniff');
 	} finally {
 		restoreEnv('PAYSTACK_SECRET_KEY', prev);
+	}
+});
+
+test('sendJson sets X-Content-Type-Options: nosniff', () => {
+	const res = mockRes();
+	http.sendJson(res, 200, { ok: true });
+	assert.equal(res.headers['X-Content-Type-Options'], 'nosniff');
+});
+
+test('initialize: returns 400 with ZAR guidance when Paystack rejects unsupported currency', async () => {
+	const prevEnabled = process.env.PAYWALL_ENABLED;
+	const prevSecret = process.env.PAYSTACK_SECRET_KEY;
+	const prevRate = process.env.KIEPIE_RATE_DISABLE;
+	const prevFetch = globalThis.fetch;
+	delete process.env.PAYWALL_ENABLED;
+	process.env.PAYSTACK_SECRET_KEY = 'test-secret';
+	process.env.KIEPIE_RATE_DISABLE = '1';
+	globalThis.fetch = async () => ({
+		json: async () => ({ status: false, message: 'Currency not supported by merchant' }),
+	});
+	try {
+		const res = mockRes();
+		await initialize({
+			method: 'POST',
+			headers: { host: 'kiepie-quad-web.vercel.app' },
+			body: { product: 'lea', currency: 'USD' },
+		}, res);
+		assert.equal(res.statusCode, 400);
+		const j = JSON.parse(res.body);
+		assert.equal(j.ok, false);
+		assert.match(j.error, /ZAR/);
+	} finally {
+		globalThis.fetch = prevFetch;
+		restoreEnv('PAYWALL_ENABLED', prevEnabled);
+		restoreEnv('PAYSTACK_SECRET_KEY', prevSecret);
+		restoreEnv('KIEPIE_RATE_DISABLE', prevRate);
 	}
 });
 

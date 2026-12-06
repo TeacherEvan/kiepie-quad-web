@@ -50,7 +50,8 @@ def main() -> int:
     if shipped:
         leaked = [
             f for f in shipped
-            if not (f.startswith("index.") or f == "favicon.ico" or f.startswith("web-assets/")
+            if f.startswith("api/tests/")
+            or not (f.startswith("index.") or f == "favicon.ico" or f.startswith("web-assets/")
                     or f.startswith("api/") or f.startswith("pay/"))
         ]
         if leaked:
@@ -128,17 +129,30 @@ def main() -> int:
         except Exception as exc:
             failures.append(f"vercel.json parse error: {exc}")
 
-    # 2b. Every api/paystack/*.cjs is a Vercel handler: load it with require()
-    # and assert it exports a function. CJS/ESM hybrids and import-time
-    # crashes must fail the web gate. Degrade gracefully when Node is absent.
+    # 2b. Every api/paystack/*.js is a Vercel handler: load it with require()
+    # and assert it exports a function (api/package.json must be CommonJS, zero .cjs).
+    # Degrade gracefully when Node is absent.
+    api_pkg = ROOT / "api" / "package.json"
+    if not api_pkg.is_file():
+        failures.append("missing api/package.json (needed for CommonJS api/*.js on Vercel)")
+    else:
+        try:
+            if json.loads(api_pkg.read_text(encoding="utf-8")).get("type") != "commonjs":
+                failures.append("api/package.json must set type='commonjs'")
+        except Exception as exc:
+            failures.append(f"api/package.json parse error: {exc}")
+
     node = shutil.which("node")
     if node is None:
         print("web_hygiene NOTE: node unavailable; skipped api/paystack module-load check")
     else:
         paystack_dir = ROOT / "api" / "paystack"
-        modules = sorted(paystack_dir.glob("*.cjs")) if paystack_dir.is_dir() else []
+        cjs_modules = sorted(paystack_dir.glob("*.cjs")) if paystack_dir.is_dir() else []
+        if cjs_modules:
+            failures.append(f"api/paystack must not contain .cjs files (Vercel ignores .cjs): {[m.name for m in cjs_modules]}")
+        modules = sorted(paystack_dir.glob("*.js")) if paystack_dir.is_dir() else []
         if not modules:
-            failures.append("api/paystack has no *.cjs handler modules")
+            failures.append("api/paystack has no *.js handler modules")
         else:
             probe = (
                 "const path=require('node:path');\n"

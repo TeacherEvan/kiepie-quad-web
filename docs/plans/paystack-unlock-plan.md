@@ -16,10 +16,10 @@ developing Kiepie — new vehicles, arenas, and modes. ❤”* — configured in
 ## Objectives
 
 - [x] O1 — Plan doc committed (this file) with objectives + gate ledger.
-- [x] O2 — `api/lib/pricing.js`: single source of price constants, product↔vehicle map,
+- [x] O2 — `api/_lib/pricing.js`: single source of price constants, product↔vehicle map,
   reference mint/parse (`kp-<product>-<currency>-<uuid>`), pure `assertPayMatches`
   (status+amount+currency in ONE helper, shared by every route).
-- [x] O3 — `api/lib/http.js`: JSON body reader with 4 KB cap, IP extract, in-memory
+- [x] O3 — `api/_lib/http.js`: JSON body reader with 4 KB cap, IP extract, in-memory
   rate limits (documented per-instance caveat), safe JSON responses, no internal errors leaked.
 - [x] O4 — `api/paystack/config.js`: GET — paywall enabled only when
   `PAYSTACK_SECRET_KEY` present AND `PAYWALL_ENABLED !== "0"`; products + currencies +
@@ -45,7 +45,7 @@ developing Kiepie — new vehicles, arenas, and modes. ❤”* — configured in
 - [x] O11 — Gate: `verify_payment_pricing.gd` (offline): exact price table, product↔vehicle
   map, reference regex, “all proceeds” note present in pay pages, **no hardcoded amounts
   in game scripts** (server owns prices). Register in `run_gates.sh` → suite 33→34.
-- [x] O12 — Mutation test: flip a price constant in a scratch copy of `pricing.js`,
+- [x] O12 — Mutation test: flip a price constant in a scratch copy of `api/_lib/pricing.js`,
   confirm the pricing gate fails (rc=1 observed), restore (rc=0).
 - [ ] O13 — Vercel wiring: `.vercelignore` gains `!api/**` + `!pay/**` ✅;
   `vercel.json` adds `no-store` headers for `/api/(.*)` ✅. Env on `kiepie-quad-web`:
