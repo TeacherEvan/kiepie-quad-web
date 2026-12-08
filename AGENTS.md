@@ -171,7 +171,7 @@ godot-4.3 --headless --path godot --export-release "Web" "$PWD/web/index.html"
   via `practice_mode` local shot tokens in `SideCannons.gd`, `ArenaNet.solo_offline` (`BtnSoloArena`),
   `patch_web_sw.py` (`FULL_CACHE` precache + `ignoreSearch` + `WARM_OFFLINE`), and `window.__kiepiePwa`.
   `pay/start.html` uses `heart(it, id, idx)` (config products have no `.id`) and `role="radiogroup"`.
-- The single root `/(.*)` CSP in `vercel.json` must keep `'unsafe-inline'`, `'wasm-unsafe-eval'`
+- The single root `/(.*)` CSP in `vercel.json` must keep `'unsafe-inline'`, `'unsafe-eval'`, `'wasm-unsafe-eval'`
   and `https://api.trytalo.com` / `wss://api.trytalo.com`; `check_web_hygiene.py` merges
   duplicate `/(.*)` rules and asserts these. The service worker must bypass `/api/` and `/pay/`
   (never serve cached `index.html` for `/pay/callback.html`).

@@ -62,6 +62,7 @@ var _cfg := ConfigFile.new()
 var _web_back_installed := false
 var _back_poll_accum := 0.0
 var _scale_pending := false
+var _scale_boot_retries := 0
 ## Cached once at boot: the display/feature probes below are comparatively
 ## expensive and KiepieBike queries effective_max_fps() every physics tick.
 var _mobile_web_cached := false
@@ -238,13 +239,21 @@ func _sync_mobile_scale_now() -> void:
 	var px := Vector2(DisplayServer.window_get_size())
 	if px.x <= 0.0 or px.y <= 0.0:
 		return
+	# On Web boot, the canvas can momentarily report HTML's default 300x150
+	# before Godot's resize pass; defer rather than latching a 4.5x scale factor.
+	if OS.has_feature("web") and (px.x <= 320.0 or px.y <= 200.0) and _scale_boot_retries < 8:
+		_scale_boot_retries += 1
+		_sync_mobile_scale()
+		return
+	_scale_boot_retries = 0
 	var dpr := 1.0
-	if OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):
-		var raw := float(JavaScriptBridge.eval("window.devicePixelRatio || 1", true))
-		if is_finite(raw) and raw > 0.0:
-			dpr = clampf(raw, 0.5, 6.0)
-	elif OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios"):
-		dpr = clampf(DisplayServer.screen_get_scale(), 1.0, 6.0)
+	var native_scale := DisplayServer.screen_get_scale()
+	if is_finite(native_scale) and native_scale > 0.0:
+		dpr = clampf(native_scale, 0.5, 6.0)
+	elif OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):
+		var raw: Variant = JavaScriptBridge.eval("window.devicePixelRatio || 1", true)
+		if (raw is float or raw is int) and is_finite(float(raw)) and float(raw) > 0.0:
+			dpr = clampf(float(raw), 0.5, 6.0)
 	var css := px / dpr
 	if css.x >= 1000.0 and css.y >= 540.0:
 		win.content_scale_factor = 1.0
@@ -370,9 +379,9 @@ func _load() -> void:
 			push_warning("Settings: unreadable settings.cfg at %s — using defaults" % PATH)
 		# On first Web visit with no saved config, honour OS prefers-reduced-motion.
 		if OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):
-			var prefers_rm := bool(JavaScriptBridge.eval(
-					"!!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)", true))
-			if prefers_rm:
+			var raw_rm: Variant = JavaScriptBridge.eval(
+					"!!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)", true)
+			if raw_rm is bool and bool(raw_rm):
 				(data["gameplay"] as Dictionary)["reduced_motion"] = true
 		needs_save = true
 	data["meta"]["version"] = VERSION

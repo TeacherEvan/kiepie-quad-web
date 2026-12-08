@@ -97,7 +97,7 @@ def main() -> int:
                 if csp is not None:
                     # Godot Web needs inline scripts + WASM; the game connects to Talo
                     # over HTTPS and WSS. A Paystack-only CSP silently bricks the game.
-                    for token in ("'unsafe-inline'", "'wasm-unsafe-eval'", "https://api.trytalo.com", "wss://api.trytalo.com"):
+                    for token in ("'unsafe-inline'", "'unsafe-eval'", "'wasm-unsafe-eval'", "https://api.trytalo.com", "wss://api.trytalo.com"):
                         if token not in csp:
                             failures.append(f"vercel.json /(.*) Content-Security-Policy missing required token: {token}")
                 if root_rule_headers.get("cross-origin-opener-policy") != "same-origin":

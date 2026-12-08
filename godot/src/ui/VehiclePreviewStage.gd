@@ -1,14 +1,16 @@
-extends SubViewportContainer
+extends Control
 ## Interactive rotating 3D turntable for the MainMenu vehicle showcase.
 ## Uses an isolated SubViewport (own_world_3d = true, transparent_bg = true)
 ## with 3-point OmniLight3D studio lighting (no WorldEnvironment or shadow maps)
-## to stay fast on mobile WebGL2.
+## to stay fast on mobile WebGL2, and stays UPDATE_DISABLED until opened.
 
 const MAX_FRAME_DT := 0.1
 const AUTO_SPIN_SPEED := 0.58
 const DRAG_SENSITIVITY := 0.011
 
 var _vp: SubViewport = null
+var _display: TextureRect = null
+var _active := false
 var _rig_root: Node3D = null
 var _pivot: Node3D = null
 var _model: Node3D = null
@@ -40,7 +42,10 @@ static func _exp_decay(current: float, target: float, rate: float, dt: float) ->
 
 
 func _ready() -> void:
+	clip_contents = true
+	resized.connect(_sync_viewport_size)
 	_vp = get_node_or_null("PreviewViewport") as SubViewport
+	_display = get_node_or_null("PreviewDisplay") as TextureRect
 	if _vp == null:
 		return
 	_vp.own_world_3d = true
@@ -49,9 +54,41 @@ func _ready() -> void:
 	_vp.use_hdr_2d = false
 	_vp.scaling_3d_scale = 1.0
 	_vp.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
-	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	if _display != null:
+		_display.texture = _vp.get_texture()
 	_build_studio()
 	_sync_camera_and_lights(true)
+	set_process(false)
+
+
+func set_preview_active(active: bool) -> void:
+	_active = active
+	set_process(active)
+	if _vp != null:
+		_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if active else SubViewport.UPDATE_DISABLED
+	if active:
+		_sync_viewport_size()
+
+
+func is_preview_active() -> bool:
+	return _active
+
+
+func _sync_viewport_size() -> void:
+	if _vp == null or not _active:
+		return
+	var dpr := 1.0
+	if DisplayServer.get_name() != "headless":
+		var s := DisplayServer.screen_get_scale()
+		if is_finite(s) and s > 0.0:
+			dpr = clampf(s, 1.0, 2.0)
+	var sz := size
+	if sz.x < 16.0 or sz.y < 16.0:
+		return
+	var target := Vector2i(clampi(int(roundf(sz.x * dpr)), 160, 960), clampi(int(roundf(sz.y * dpr)), 120, 640))
+	if _vp.size != target:
+		_vp.size = target
 
 
 func _exit_tree() -> void:

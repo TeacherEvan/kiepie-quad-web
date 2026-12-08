@@ -295,115 +295,6 @@ func _build_main() -> void:
 	scroll_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.add_child(scroll_box)
 
-	var showcase := PanelContainer.new()
-	showcase.name = "ShowcaseCard"
-	showcase.add_theme_stylebox_override("panel", UI.glass_card())
-	showcase.custom_minimum_size = Vector2(0.0, 0.0)
-	showcase.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	showcase.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	scroll_box.add_child(showcase)
-
-	var svbox := _vbox("VBox")
-	svbox.add_theme_constant_override("separation", 8)
-	showcase.add_child(svbox)
-
-	var header_row := _hbox("HeaderRow")
-	header_row.add_theme_constant_override("separation", 8)
-	var btn_prev := _button("BtnPreviewPrev", "<", GOLD)
-	btn_prev.custom_minimum_size = Vector2(44.0, 44.0)
-	header_row.add_child(btn_prev)
-	var title_box := _vbox("TitleBox")
-	title_box.add_theme_constant_override("separation", 2)
-	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var veh_name := _label("VehicleName", "KIEPIE QUAD", 20, GOLD)
-	veh_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	veh_name.clip_text = true
-	title_box.add_child(veh_name)
-	var veh_role := _label("VehicleRole", "SPORT ATV  ·  BALANCED ASSAULT", 12, MUTED)
-	veh_role.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	veh_role.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	title_box.add_child(veh_role)
-	header_row.add_child(title_box)
-	var btn_next := _button("BtnPreviewNext", ">", GOLD)
-	btn_next.custom_minimum_size = Vector2(44.0, 44.0)
-	header_row.add_child(btn_next)
-	svbox.add_child(header_row)
-
-	var stage_frame := PanelContainer.new()
-	stage_frame.name = "StageFrame"
-	var stage_style := UI.chip(Color(0.028, 0.036, 0.058, 0.56), Color(1.0, 0.72, 0.30, 0.24), 14)
-	stage_style.content_margin_left = 0.0
-	stage_style.content_margin_right = 0.0
-	stage_style.content_margin_top = 0.0
-	stage_style.content_margin_bottom = 0.0
-	stage_frame.add_theme_stylebox_override("panel", stage_style)
-	stage_frame.custom_minimum_size = Vector2(0.0, 210.0)
-	stage_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	svbox.add_child(stage_frame)
-
-	var vp_cont := SubViewportContainer.new()
-	vp_cont.name = "PreviewViewportContainer"
-	vp_cont.set_script(load("res://src/ui/VehiclePreviewStage.gd"))
-	vp_cont.stretch = true
-	vp_cont.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vp_cont.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vp_cont.mouse_filter = Control.MOUSE_FILTER_STOP
-	stage_frame.add_child(vp_cont)
-
-	var sub_vp := SubViewport.new()
-	sub_vp.name = "PreviewViewport"
-	sub_vp.size = Vector2i(512, 320)
-	sub_vp.own_world_3d = true
-	sub_vp.transparent_bg = true
-	sub_vp.handle_input_locally = false
-	sub_vp.msaa_3d = Viewport.MSAA_DISABLED
-	sub_vp.use_hdr_2d = false
-	sub_vp.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
-	sub_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	vp_cont.add_child(sub_vp)
-
-	var overlay := Control.new()
-	overlay.name = "StageOverlay"
-	_full(overlay)
-	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stage_frame.add_child(overlay)
-
-	var badge := _label("StatusBadge", "SELECTED RIDE", 11, UI.OK)
-	badge.position = Vector2(10.0, 8.0)
-	overlay.add_child(badge)
-
-	var drag_hint := _label("DragHint", "DRAG TO SPIN", 11, MUTED)
-	drag_hint.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	drag_hint.offset_left = -130.0
-	drag_hint.offset_top = -24.0
-	drag_hint.offset_right = -10.0
-	drag_hint.offset_bottom = -6.0
-	drag_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	overlay.add_child(drag_hint)
-
-	var stats_row := _hbox("StatsRow")
-	stats_row.add_theme_constant_override("separation", 10)
-	stats_row.add_child(_stat_col("RateStat", "FIRE RATE", "RateBar", 80.0))
-	stats_row.add_child(_stat_col("ImpactStat", "IMPACT", "ImpactBar", 64.0))
-	stats_row.add_child(_stat_col("AccuracyStat", "ACCURACY", "AccuracyBar", 68.0))
-	svbox.add_child(stats_row)
-
-	var ab_box := _vbox("AbilitiesBox")
-	ab_box.add_theme_constant_override("separation", 6)
-	ab_box.add_child(_ability_slot("SlotPrimary", "[1] MACHINE GUN", "Twin rapid cannons (0.20s fire rate)", ACCENT))
-	ab_box.add_child(_ability_slot("SlotHeavy", "[2] ROCKET LAUNCHER", "Lethal direct hit · 90% blast in 4.5m (1.5s CD)", ACCENT))
-	ab_box.add_child(_ability_slot("SlotSpecial", "[3] LIGHTNING STRIKE", "Targeted sky bolt · 3.5x AOE in 7.5m (6.0s CD)", ACCENT))
-	var passive := _label("AbilityPassive", "TRAIT: Twin jet afterburner + rollover-immune Q/E cartwheel dodge", 12, INFO)
-	passive.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	ab_box.add_child(passive)
-	svbox.add_child(ab_box)
-
-	var btn_preview_action := _button("BtnPreviewAction", "UNLOCK RIDE", GOLD)
-	btn_preview_action.clip_text = true
-	btn_preview_action.visible = false
-	btn_preview_action.custom_minimum_size = Vector2(0.0, 44.0)
-	svbox.add_child(btn_preview_action)
-
 	var card := PanelContainer.new()
 	card.name = "Card"
 	var card_style := UI.glass_card()
@@ -466,6 +357,11 @@ func _build_main() -> void:
 	vehicle_row.add_child(veh_opt)
 	vbox.add_child(vehicle_row)
 
+	var btn_preview_toggle := _button("BtnPreviewToggle", "3D PREVIEW & ABILITIES", GOLD)
+	btn_preview_toggle.clip_text = true
+	btn_preview_toggle.custom_minimum_size = Vector2(0.0, 44.0)
+	vbox.add_child(btn_preview_toggle)
+
 	var pay_status := _label("PayStatus", "", 12, GOLD)
 	pay_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pay_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -505,6 +401,155 @@ func _build_main() -> void:
 	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	footer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(footer)
+
+	var showcase := PanelContainer.new()
+	showcase.name = "ShowcaseCard"
+	showcase.visible = false
+	showcase.add_theme_stylebox_override("panel", UI.glass_card())
+	showcase.custom_minimum_size = Vector2(0.0, 0.0)
+	showcase.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	showcase.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	scroll_box.add_child(showcase)
+
+	var svbox := _vbox("VBox")
+	svbox.add_theme_constant_override("separation", 8)
+	showcase.add_child(svbox)
+
+	var top_row := _hbox("TopRow")
+	top_row.add_theme_constant_override("separation", 8)
+	var btn_close := _button("BtnPreviewClose", "< BACK", Color(0.55, 0.60, 0.70))
+	btn_close.clip_text = true
+	btn_close.custom_minimum_size = Vector2(104.0, 44.0)
+	top_row.add_child(btn_close)
+	var garage_title := _label("GarageTitle", "3D VEHICLE GARAGE", 13, GOLD)
+	garage_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	garage_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	garage_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	garage_title.clip_text = true
+	top_row.add_child(garage_title)
+	svbox.add_child(top_row)
+
+	var showcase_body := BoxContainer.new()
+	showcase_body.name = "ShowcaseBody"
+	showcase_body.vertical = true
+	showcase_body.add_theme_constant_override("separation", 10)
+	showcase_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	svbox.add_child(showcase_body)
+
+	var stage_col := _vbox("StageCol")
+	stage_col.add_theme_constant_override("separation", 6)
+	stage_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	showcase_body.add_child(stage_col)
+
+	var header_row := _hbox("HeaderRow")
+	header_row.add_theme_constant_override("separation", 8)
+	var btn_prev := _button("BtnPreviewPrev", "<", GOLD)
+	btn_prev.custom_minimum_size = Vector2(44.0, 44.0)
+	header_row.add_child(btn_prev)
+	var title_box := _vbox("TitleBox")
+	title_box.add_theme_constant_override("separation", 2)
+	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var veh_name := _label("VehicleName", "KIEPIE QUAD", 20, GOLD)
+	veh_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	veh_name.clip_text = true
+	title_box.add_child(veh_name)
+	var veh_role := _label("VehicleRole", "SPORT ATV  ·  BALANCED ASSAULT", 12, MUTED)
+	veh_role.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	veh_role.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title_box.add_child(veh_role)
+	header_row.add_child(title_box)
+	var btn_next := _button("BtnPreviewNext", ">", GOLD)
+	btn_next.custom_minimum_size = Vector2(44.0, 44.0)
+	header_row.add_child(btn_next)
+	stage_col.add_child(header_row)
+
+	var stage_frame := PanelContainer.new()
+	stage_frame.name = "StageFrame"
+	var stage_style := UI.chip(Color(0.028, 0.036, 0.058, 0.56), Color(1.0, 0.72, 0.30, 0.24), 14)
+	stage_style.content_margin_left = 0.0
+	stage_style.content_margin_right = 0.0
+	stage_style.content_margin_top = 0.0
+	stage_style.content_margin_bottom = 0.0
+	stage_frame.add_theme_stylebox_override("panel", stage_style)
+	stage_frame.custom_minimum_size = Vector2(0.0, 196.0)
+	stage_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stage_col.add_child(stage_frame)
+
+	var vp_cont := Control.new()
+	vp_cont.name = "PreviewViewportContainer"
+	vp_cont.set_script(load("res://src/ui/VehiclePreviewStage.gd"))
+	vp_cont.clip_contents = true
+	vp_cont.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vp_cont.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vp_cont.mouse_filter = Control.MOUSE_FILTER_STOP
+	stage_frame.add_child(vp_cont)
+
+	var sub_vp := SubViewport.new()
+	sub_vp.name = "PreviewViewport"
+	sub_vp.size = Vector2i(512, 320)
+	sub_vp.own_world_3d = true
+	sub_vp.transparent_bg = true
+	sub_vp.handle_input_locally = false
+	sub_vp.msaa_3d = Viewport.MSAA_DISABLED
+	sub_vp.use_hdr_2d = false
+	sub_vp.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
+	sub_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	vp_cont.add_child(sub_vp)
+
+	var preview_disp := TextureRect.new()
+	preview_disp.name = "PreviewDisplay"
+	_full(preview_disp)
+	preview_disp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	preview_disp.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	preview_disp.stretch_mode = TextureRect.STRETCH_SCALE
+	vp_cont.add_child(preview_disp)
+
+	var overlay := Control.new()
+	overlay.name = "StageOverlay"
+	_full(overlay)
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage_frame.add_child(overlay)
+
+	var badge := _label("StatusBadge", "SELECTED RIDE", 11, UI.OK)
+	badge.position = Vector2(10.0, 8.0)
+	overlay.add_child(badge)
+
+	var drag_hint := _label("DragHint", "DRAG TO SPIN", 11, MUTED)
+	drag_hint.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	drag_hint.offset_left = -130.0
+	drag_hint.offset_top = -24.0
+	drag_hint.offset_right = -10.0
+	drag_hint.offset_bottom = -6.0
+	drag_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	overlay.add_child(drag_hint)
+
+	var info_col := _vbox("InfoCol")
+	info_col.add_theme_constant_override("separation", 6)
+	info_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	showcase_body.add_child(info_col)
+
+	var stats_row := _hbox("StatsRow")
+	stats_row.add_theme_constant_override("separation", 10)
+	stats_row.add_child(_stat_col("RateStat", "FIRE RATE", "RateBar", 80.0))
+	stats_row.add_child(_stat_col("ImpactStat", "IMPACT", "ImpactBar", 64.0))
+	stats_row.add_child(_stat_col("AccuracyStat", "ACCURACY", "AccuracyBar", 68.0))
+	info_col.add_child(stats_row)
+
+	var ab_box := _vbox("AbilitiesBox")
+	ab_box.add_theme_constant_override("separation", 6)
+	ab_box.add_child(_ability_slot("SlotPrimary", "[1] MACHINE GUN", "Twin rapid cannons (0.20s fire rate)", ACCENT))
+	ab_box.add_child(_ability_slot("SlotHeavy", "[2] ROCKET LAUNCHER", "Lethal direct hit · 90% blast in 4.5m (1.5s CD)", ACCENT))
+	ab_box.add_child(_ability_slot("SlotSpecial", "[3] LIGHTNING STRIKE", "Targeted sky bolt · 3.5x AOE in 7.5m (6.0s CD)", ACCENT))
+	var passive := _label("AbilityPassive", "TRAIT: Twin jet afterburner + rollover-immune Q/E cartwheel dodge", 12, INFO)
+	passive.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ab_box.add_child(passive)
+	info_col.add_child(ab_box)
+
+	var btn_preview_action := _button("BtnPreviewAction", "UNLOCK RIDE", GOLD)
+	btn_preview_action.clip_text = true
+	btn_preview_action.visible = false
+	btn_preview_action.custom_minimum_size = Vector2(0.0, 44.0)
+	info_col.add_child(btn_preview_action)
 
 	var main_pad := Control.new()
 	main_pad.name = "BottomPad"
@@ -680,16 +725,19 @@ func _verify() -> void:
 			"path": OUT_MAIN,
 			"script": "res://src/ui/MainMenu.gd",
 			"nodes": ["FireBackdrop", "FireVeil", "SafeMargin", "SafeMargin/Scroll",
+					"SafeMargin/Scroll/ScrollBox/Card/VBox/BtnPreviewToggle",
 					"SafeMargin/Scroll/ScrollBox/ShowcaseCard",
-					"SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/HeaderRow/BtnPreviewPrev",
-					"SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/HeaderRow/TitleBox/VehicleName",
-					"SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/HeaderRow/TitleBox/VehicleRole",
-					"SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/HeaderRow/BtnPreviewNext",
-					"SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/StageFrame/PreviewViewportContainer/PreviewViewport",
-					"SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/AbilitiesBox/SlotPrimary",
-					"SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/AbilitiesBox/SlotHeavy",
-					"SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/AbilitiesBox/SlotSpecial",
-					"SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/BtnPreviewAction",
+					"SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/TopRow/BtnPreviewClose",
+					"SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/StageCol/HeaderRow/BtnPreviewPrev",
+					"SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/StageCol/HeaderRow/TitleBox/VehicleName",
+					"SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/StageCol/HeaderRow/TitleBox/VehicleRole",
+					"SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/StageCol/HeaderRow/BtnPreviewNext",
+					"SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/StageCol/StageFrame/PreviewViewportContainer/PreviewViewport",
+					"SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/StageCol/StageFrame/PreviewViewportContainer/PreviewDisplay",
+					"SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/InfoCol/AbilitiesBox/SlotPrimary",
+					"SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/InfoCol/AbilitiesBox/SlotHeavy",
+					"SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/InfoCol/AbilitiesBox/SlotSpecial",
+					"SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/InfoCol/BtnPreviewAction",
 					"SafeMargin/Scroll/ScrollBox/Card/VBox/Status",
 					"SafeMargin/Scroll/ScrollBox/Card/VBox/BtnRetry",
 					"SafeMargin/Scroll/ScrollBox/Card/VBox/JoinRow/CodeField",

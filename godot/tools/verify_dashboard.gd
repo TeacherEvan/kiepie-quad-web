@@ -1,7 +1,7 @@
 extends SceneTree
 ## Gate: Dashboard visual overhaul — static transparent fire layers,
-## rotating 3D vehicle turntable preview, abilities/stats sync, paylock preview
-## inspection, reduced-motion freeze, and responsive 2-col vs 390px layout.
+## on-demand rotating 3D vehicle turntable preview, abilities/stats sync,
+## paylock preview inspection, reduced-motion freeze, and responsive mobile/desktop layout.
 
 var _fail := 0
 
@@ -47,33 +47,60 @@ func _initialize() -> void:
 		_check(sh != null and sh.resource_path.ends_with("dashboard_fire.gdshader"),
 				"FireBackdrop uses dashboard_fire.gdshader")
 
-	# 2. Mobile 390px horizontal fit & keyboard focus contract
+	# 2. On-demand contract: 3D preview is HIDDEN and disabled on boot
 	var scroll_box := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox") as BoxContainer
 	var showcase := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard") as Control
+	var showcase_body := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody") as BoxContainer
 	var card := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/Card") as Control
+	var btn_toggle := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/BtnPreviewToggle") as Button
+	var btn_close := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/TopRow/BtnPreviewClose") as Button
+	var btn_prev := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/StageCol/HeaderRow/BtnPreviewPrev") as Button
+	var btn_next := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/StageCol/HeaderRow/BtnPreviewNext") as Button
+	var btn_act := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/InfoCol/BtnPreviewAction") as Button
+	var stage := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/StageCol/StageFrame/PreviewViewportContainer") as Control
+	var vp := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/StageCol/StageFrame/PreviewViewportContainer/PreviewViewport") as SubViewport
+	var disp := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/StageCol/StageFrame/PreviewViewportContainer/PreviewDisplay") as TextureRect
+	var vs := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/VehicleRow/VehicleSelect") as OptionButton
+
+	_check(showcase != null and not showcase.visible and card != null and card.visible,
+			"On boot: ShowcaseCard is hidden and Card is visible")
+	_check(not bool(mm.call("is_vehicle_preview_open")),
+			"On boot: MainMenu.is_vehicle_preview_open() is false")
+	_check(vp != null and vp.own_world_3d and vp.transparent_bg and vp.render_target_update_mode == SubViewport.UPDATE_DISABLED,
+			"On boot: PreviewViewport is UPDATE_DISABLED with isolated transparent_bg 3D world")
+	_check(disp != null and disp.texture != null,
+			"PreviewDisplay TextureRect is bound to PreviewViewport texture")
+	_check(stage != null and stage.call("get_active_model") == null,
+			"On boot: no 3D vehicle model is loaded until preview is selected")
+
+	# Selecting a vehicle while preview is closed updates Settings without opening 3D preview
+	vs.select(2)
+	vs.item_selected.emit(2)
+	await process_frame
+	_check(not showcase.visible and str(settings.call("preferred_vehicle")) == "PogoNardus",
+			"VehicleSelect updates Settings without auto-opening ShowcaseCard")
+
+	# 3. Mobile 390px horizontal fit & keyboard focus contract
 	_check(showcase != null and showcase.get_combined_minimum_size().x <= 366.0,
 			"ShowcaseCard fits 390px portrait (min_x=%.1f <= 366)" % (showcase.get_combined_minimum_size().x if showcase else 999.0))
 	_check(card != null and card.get_combined_minimum_size().x <= 366.0,
 			"Card fits 390px portrait (min_x=%.1f <= 366)" % (card.get_combined_minimum_size().x if card else 999.0))
-
-	var btn_prev := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/HeaderRow/BtnPreviewPrev") as Button
-	var btn_next := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/HeaderRow/BtnPreviewNext") as Button
-	var btn_act := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/BtnPreviewAction") as Button
-	for b in [btn_prev, btn_next, btn_act]:
+	for b in [btn_toggle, btn_close, btn_prev, btn_next, btn_act]:
 		_check(b != null and b.focus_mode == Control.FOCUS_ALL and b.get_theme_stylebox("focus") != null,
 				"Showcase button %s has FOCUS_ALL + focus stylebox" % (b.name if b else "null"))
 
-	# 3. 3D rotating turntable + per-vehicle abilities sync across all 5 vehicles
-	var stage := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/StageFrame/PreviewViewportContainer") as SubViewportContainer
-	var vp := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/StageFrame/PreviewViewportContainer/PreviewViewport") as SubViewport
-	var veh_name := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/HeaderRow/TitleBox/VehicleName") as Label
-	var veh_role := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/HeaderRow/TitleBox/VehicleRole") as Label
-	var slot_p := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/AbilitiesBox/SlotPrimary/VBox/Title") as Label
-	var slot_h := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/AbilitiesBox/SlotHeavy/VBox/Title") as Label
-	var slot_s := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/AbilitiesBox/SlotSpecial/VBox/Title") as Label
-	var vs := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/VehicleRow/VehicleSelect") as OptionButton
-	_check(stage != null and vp != null and vp.own_world_3d and vp.transparent_bg,
-			"PreviewViewport uses isolated transparent_bg 3D world")
+	# 4. Clicking BtnPreviewToggle opens ShowcaseCard, enables viewport, and loads 3D model
+	btn_toggle.pressed.emit()
+	await process_frame
+	_check(showcase.visible and bool(mm.call("is_vehicle_preview_open"))
+			and vp.render_target_update_mode == SubViewport.UPDATE_ALWAYS,
+			"Clicking BtnPreviewToggle opens ShowcaseCard and activates PreviewViewport")
+
+	var veh_name := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/StageCol/HeaderRow/TitleBox/VehicleName") as Label
+	var veh_role := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/StageCol/HeaderRow/TitleBox/VehicleRole") as Label
+	var slot_p := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/InfoCol/AbilitiesBox/SlotPrimary/VBox/Title") as Label
+	var slot_h := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/InfoCol/AbilitiesBox/SlotHeavy/VBox/Title") as Label
+	var slot_s := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/InfoCol/AbilitiesBox/SlotSpecial/VBox/Title") as Label
 
 	var cannons_script := load("res://src/game/SideCannons.gd") as GDScript
 	var expected_vehicles := [
@@ -105,7 +132,7 @@ func _initialize() -> void:
 				"Abilities match SideCannons weapon names for %s (%s / %s / %s)" % [str(spec["name"]), w1, w2, w3])
 	sc_probe.free()
 
-	# 4. Turntable auto-rotates normally and freezes under reduced motion
+	# 5. Turntable auto-rotates normally and freezes under reduced motion
 	var yaw0 := float(stage.call("get_turntable_yaw"))
 	for _i in range(4):
 		await process_frame
@@ -123,7 +150,7 @@ func _initialize() -> void:
 			"Reduced motion freezes both turntable (dy=%.6f) and fire shader (u_motion=%.2f)" % [absf(yaw_rm1 - yaw_rm0), fire_motion])
 	settings.call("set_value", "gameplay", "reduced_motion", false)
 
-	# 5. Paywall locked ride preview via BtnPreviewNext keeps Settings unchanged
+	# 6. Paywall locked ride preview via BtnPreviewNext keeps Settings unchanged
 	settings.call("set_value", "gameplay", "vehicle", "KiepieBike")
 	vs.select(1)
 	vs.item_selected.emit(1)
@@ -141,7 +168,6 @@ func _initialize() -> void:
 	})
 	mm.call("_pay_handle_result", cfg_json)
 	await process_frame
-	# Step 1 -> PogoNardus (unlocked), Step 2 -> AstonMartin (locked)
 	btn_next.pressed.emit()
 	await process_frame
 	btn_next.pressed.emit()
@@ -152,14 +178,28 @@ func _initialize() -> void:
 	_check(str(settings.call("preferred_vehicle")) == "PogoNardus",
 			"Previewing locked ride leaves Settings.preferred_vehicle() on last unlocked ride")
 
-	# 6. Responsive 2-column desktop vs stacked 390px mobile layout
+	# 7. Responsive layout checks (desktop split, mobile portrait, mobile landscape inspector)
 	var safe_m := mm.get_node_or_null("SafeMargin")
 	mm.call("_apply_responsive_layout", Vector2(1280, 720), safe_m)
 	await process_frame
-	_check(scroll_box != null and not scroll_box.vertical, "Desktop 1280x720 uses side-by-side 2-column layout")
+	_check(scroll_box != null and not scroll_box.vertical and card.visible and showcase.visible,
+			"Desktop 1280x720 with preview open shows side-by-side 2-column layout")
+
 	mm.call("_apply_responsive_layout", Vector2(390, 844), safe_m)
 	await process_frame
-	_check(scroll_box != null and scroll_box.vertical, "Mobile 390x844 stacks cards vertically")
+	_check(not card.visible and showcase.visible and showcase_body != null and showcase_body.vertical,
+			"Mobile portrait 390x844 with preview open shows full-screen vertical ShowcaseCard")
+
+	mm.call("_apply_responsive_layout", Vector2(844, 390), safe_m)
+	await process_frame
+	_check(not card.visible and showcase.visible and showcase_body != null and not showcase_body.vertical,
+			"Mobile landscape 844x390 with preview open uses 2-pane horizontal inspector")
+
+	# 8. Closing preview hides ShowcaseCard, restores Card, and disables PreviewViewport
+	btn_close.pressed.emit()
+	await process_frame
+	_check(not showcase.visible and card.visible and vp.render_target_update_mode == SubViewport.UPDATE_DISABLED,
+			"Clicking BtnPreviewClose closes ShowcaseCard, restores Card, and disables PreviewViewport")
 
 	mm.queue_free()
 	await process_frame

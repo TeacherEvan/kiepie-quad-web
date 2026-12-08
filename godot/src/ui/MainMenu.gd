@@ -48,29 +48,34 @@ static var selected_game_mode := "battle_royale"
 @onready var _fire_veil: ColorRect = get_node_or_null("FireVeil")
 @onready var _scroll_box: BoxContainer = get_node_or_null("SafeMargin/Scroll/ScrollBox")
 @onready var _bottom_pad: Control = get_node_or_null("SafeMargin/Scroll/ScrollBox/BottomPad")
+@onready var _btn_preview_toggle: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/BtnPreviewToggle")
 @onready var _showcase_card: PanelContainer = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard")
-@onready var _stage_frame: PanelContainer = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/StageFrame")
-@onready var _preview_stage: SubViewportContainer = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/StageFrame/PreviewViewportContainer")
-@onready var _btn_prev: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/HeaderRow/BtnPreviewPrev")
-@onready var _btn_next: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/HeaderRow/BtnPreviewNext")
-@onready var _veh_name: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/HeaderRow/TitleBox/VehicleName")
-@onready var _veh_role: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/HeaderRow/TitleBox/VehicleRole")
-@onready var _status_badge: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/StageFrame/StageOverlay/StatusBadge")
-@onready var _drag_hint: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/StageFrame/StageOverlay/DragHint")
-@onready var _rate_bar: ProgressBar = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/StatsRow/RateStat/RateBar")
-@onready var _impact_bar: ProgressBar = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/StatsRow/ImpactStat/ImpactBar")
-@onready var _accuracy_bar: ProgressBar = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/StatsRow/AccuracyStat/AccuracyBar")
-@onready var _slot_primary: PanelContainer = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/AbilitiesBox/SlotPrimary")
-@onready var _slot_primary_title: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/AbilitiesBox/SlotPrimary/VBox/Title")
-@onready var _slot_primary_desc: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/AbilitiesBox/SlotPrimary/VBox/Desc")
-@onready var _slot_heavy: PanelContainer = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/AbilitiesBox/SlotHeavy")
-@onready var _slot_heavy_title: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/AbilitiesBox/SlotHeavy/VBox/Title")
-@onready var _slot_heavy_desc: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/AbilitiesBox/SlotHeavy/VBox/Desc")
-@onready var _slot_special: PanelContainer = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/AbilitiesBox/SlotSpecial")
-@onready var _slot_special_title: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/AbilitiesBox/SlotSpecial/VBox/Title")
-@onready var _slot_special_desc: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/AbilitiesBox/SlotSpecial/VBox/Desc")
-@onready var _ability_passive: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/AbilitiesBox/AbilityPassive")
-@onready var _btn_preview_action: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/BtnPreviewAction")
+@onready var _btn_preview_close: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/TopRow/BtnPreviewClose")
+@onready var _showcase_body: BoxContainer = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody")
+@onready var _stage_col: VBoxContainer = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/StageCol")
+@onready var _info_col: VBoxContainer = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/InfoCol")
+@onready var _stage_frame: PanelContainer = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/StageCol/StageFrame")
+@onready var _preview_stage: Control = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/StageCol/StageFrame/PreviewViewportContainer")
+@onready var _btn_prev: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/StageCol/HeaderRow/BtnPreviewPrev")
+@onready var _btn_next: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/StageCol/HeaderRow/BtnPreviewNext")
+@onready var _veh_name: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/StageCol/HeaderRow/TitleBox/VehicleName")
+@onready var _veh_role: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/StageCol/HeaderRow/TitleBox/VehicleRole")
+@onready var _status_badge: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/StageCol/StageFrame/StageOverlay/StatusBadge")
+@onready var _drag_hint: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/StageCol/StageFrame/StageOverlay/DragHint")
+@onready var _rate_bar: ProgressBar = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/InfoCol/StatsRow/RateStat/RateBar")
+@onready var _impact_bar: ProgressBar = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/InfoCol/StatsRow/ImpactStat/ImpactBar")
+@onready var _accuracy_bar: ProgressBar = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/InfoCol/StatsRow/AccuracyStat/AccuracyBar")
+@onready var _slot_primary: PanelContainer = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/InfoCol/AbilitiesBox/SlotPrimary")
+@onready var _slot_primary_title: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/InfoCol/AbilitiesBox/SlotPrimary/VBox/Title")
+@onready var _slot_primary_desc: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/InfoCol/AbilitiesBox/SlotPrimary/VBox/Desc")
+@onready var _slot_heavy: PanelContainer = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/InfoCol/AbilitiesBox/SlotHeavy")
+@onready var _slot_heavy_title: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/InfoCol/AbilitiesBox/SlotHeavy/VBox/Title")
+@onready var _slot_heavy_desc: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/InfoCol/AbilitiesBox/SlotHeavy/VBox/Desc")
+@onready var _slot_special: PanelContainer = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/InfoCol/AbilitiesBox/SlotSpecial")
+@onready var _slot_special_title: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/InfoCol/AbilitiesBox/SlotSpecial/VBox/Title")
+@onready var _slot_special_desc: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/InfoCol/AbilitiesBox/SlotSpecial/VBox/Desc")
+@onready var _ability_passive: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/InfoCol/AbilitiesBox/AbilityPassive")
+@onready var _btn_preview_action: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/InfoCol/BtnPreviewAction")
 
 var _busy := false
 var _card_style: StyleBoxFlat = null
@@ -86,6 +91,7 @@ var _pay_state: int = PayState.IDLE
 var _initial_saved_vehicle: String = "auto"
 var _pwa_poll_td := 0.0
 var _pwa_polls := 0
+var _preview_open := false
 var _preview_vehicle: StringName = VehicleRegistry.VEHICLE_BIKE
 var _preview_is_auto := false
 var _fire_time := 2.4
@@ -123,11 +129,19 @@ func _ready() -> void:
 				var keep_idx := VEHICLE_IDS.find(keep_v)
 				_vehicle_select.selected = keep_idx if keep_idx >= 0 else 0
 				_set_status(_pay_locked_message(vid), COL_INFO)
-				_show_vehicle_preview(StringName(vid), false)
+				if _preview_open:
+					_show_vehicle_preview(StringName(vid), false)
 				_pay_open_checkout(str(PRODUCT_BY_VEHICLE.get(vid, "")))
 				return
 			Settings.set_value("gameplay", "vehicle", vid)
-			_sync_vehicle_preview_from_selection(vid))
+			if _preview_open:
+				_sync_vehicle_preview_from_selection(vid))
+	if _btn_preview_toggle != null:
+		_btn_preview_toggle.pressed.connect(toggle_vehicle_preview)
+	if _btn_preview_close != null:
+		_btn_preview_close.pressed.connect(close_vehicle_preview)
+	if _showcase_card != null:
+		_showcase_card.visible = false
 	if _btn_prev != null:
 		_btn_prev.pressed.connect(func() -> void: _cycle_preview(-1))
 	if _btn_next != null:
@@ -168,7 +182,6 @@ func _ready() -> void:
 		_btn_retry.pressed.connect(_on_retry)
 	_code.text_submitted.connect(_on_join_code)
 	_sync_mode_ui()
-	_sync_vehicle_preview_from_selection(_initial_saved_vehicle)
 	_sync_fire_uniforms(0.0)
 	MOBILE_INPUT.attach(_code, {
 		"title": "ROOM CODE",
@@ -237,13 +250,25 @@ func _apply_responsive_layout(vp: Vector2, margin: MarginContainer = null) -> vo
 	var short := vp.y <= 480.0
 	var very_short := vp.y <= 420.0
 	var narrow := vp.x <= 480.0
-	var two_col := vp.x >= 780.0
+	var compact := narrow or short
+	var desktop_split := vp.x >= 900.0 and vp.y >= 520.0
+	var landscape_inspector := _preview_open and not desktop_split and vp.x >= 600.0 and vp.y < 520.0
 
-	if margin != null and vp.x > 1320.0:
-		var extra_lr := int((vp.x - 1240.0) * 0.5)
-		margin.set("theme_override_constants/margin_left", extra_lr)
-		margin.set("theme_override_constants/margin_right", extra_lr)
+	var target_max := 0.0
+	if _preview_open and desktop_split:
+		target_max = 1220.0
+	elif landscape_inspector:
+		target_max = 820.0
+	elif vp.x > 600.0:
+		target_max = 560.0
+	if margin != null and target_max > 0.0 and vp.x > target_max + 48.0:
+		var extra_lr := int((vp.x - target_max) * 0.5)
+		var cur_l := int(margin.get("theme_override_constants/margin_left"))
+		var cur_r := int(margin.get("theme_override_constants/margin_right"))
+		margin.set("theme_override_constants/margin_left", maxi(cur_l, extra_lr))
+		margin.set("theme_override_constants/margin_right", maxi(cur_r, extra_lr))
 
+	var two_col := _preview_open and desktop_split
 	if _scroll_box != null:
 		_scroll_box.vertical = not two_col
 		_scroll_box.add_theme_constant_override("separation", 18 if two_col else (10 if short else 14))
@@ -251,6 +276,7 @@ func _apply_responsive_layout(vp: Vector2, margin: MarginContainer = null) -> vo
 		_bottom_pad.visible = not two_col
 
 	if _showcase_card != null:
+		_showcase_card.visible = _preview_open
 		_showcase_card.size_flags_stretch_ratio = 1.12 if two_col else 1.0
 		if _showcase_card_style == null:
 			var sps := _showcase_card.get_theme_stylebox("panel")
@@ -258,15 +284,26 @@ func _apply_responsive_layout(vp: Vector2, margin: MarginContainer = null) -> vo
 				_showcase_card_style = (sps as StyleBoxFlat).duplicate() as StyleBoxFlat
 				_showcase_card.add_theme_stylebox_override("panel", _showcase_card_style)
 		if _showcase_card_style != null:
-			_showcase_card_style.content_margin_left = 12.0 if narrow else 18.0
-			_showcase_card_style.content_margin_right = 12.0 if narrow else 18.0
+			_showcase_card_style.content_margin_left = 12.0 if compact else 18.0
+			_showcase_card_style.content_margin_right = 12.0 if compact else 18.0
 			_showcase_card_style.content_margin_top = 10.0 if very_short else (12.0 if short else 16.0)
 			_showcase_card_style.content_margin_bottom = 10.0 if very_short else (12.0 if short else 16.0)
+	if _showcase_body != null:
+		_showcase_body.vertical = not landscape_inspector
+		_showcase_body.add_theme_constant_override("separation", 12 if landscape_inspector else 8)
+	if _stage_col != null:
+		_stage_col.size_flags_stretch_ratio = 1.05 if landscape_inspector else 1.0
+	if _info_col != null:
+		_info_col.size_flags_stretch_ratio = 1.0
 	if _stage_frame != null:
-		_stage_frame.custom_minimum_size.y = 148.0 if very_short else (164.0 if short else (244.0 if two_col else 182.0))
+		_stage_frame.custom_minimum_size.y = 205.0 if landscape_inspector else (244.0 if two_col else (196.0 if vp.y >= 780.0 else 160.0))
+	if _btn_preview_close != null:
+		_btn_preview_close.text = "CLOSE 3D" if desktop_split else "< BACK"
+		_btn_preview_close.custom_minimum_size = Vector2(104.0, 44.0)
 
 	var card := get_node_or_null("SafeMargin/Scroll/ScrollBox/Card") as PanelContainer
 	if card != null:
+		card.visible = (not _preview_open) or desktop_split
 		card.size_flags_stretch_ratio = 1.0
 		if _card_style == null:
 			var ps := card.get_theme_stylebox("panel")
@@ -274,13 +311,13 @@ func _apply_responsive_layout(vp: Vector2, margin: MarginContainer = null) -> vo
 				_card_style = (ps as StyleBoxFlat).duplicate() as StyleBoxFlat
 				card.add_theme_stylebox_override("panel", _card_style)
 		if _card_style != null:
-			_card_style.content_margin_left = 14.0 if narrow else 24.0
-			_card_style.content_margin_right = 14.0 if narrow else 24.0
+			_card_style.content_margin_left = 14.0 if compact else 24.0
+			_card_style.content_margin_right = 14.0 if compact else 24.0
 			_card_style.content_margin_top = 8.0 if very_short else (12.0 if short else 18.0)
 			_card_style.content_margin_bottom = 8.0 if very_short else (12.0 if short else 18.0)
 	var vbox := get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox") as VBoxContainer
 	if vbox != null:
-		vbox.add_theme_constant_override("separation", 6 if very_short else (8 if short else (10 if two_col else 12)))
+		vbox.add_theme_constant_override("separation", 6 if very_short else (7 if compact else (9 if vp.y <= 760.0 else 11)))
 	var subtitle := get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/Subtitle") as Control
 	if subtitle != null:
 		subtitle.visible = not short
@@ -291,19 +328,19 @@ func _apply_responsive_layout(vp: Vector2, margin: MarginContainer = null) -> vo
 	if title != null and title.label_settings != null:
 		title.label_settings.font_size = 22 if very_short else (26 if short else (30 if narrow else 38))
 	if _status != null:
-		_status.custom_minimum_size.y = 24.0 if very_short else (28.0 if short else 36.0)
-	var btn_h := 44.0 if short else (46.0 if (two_col and vp.y <= 760.0) else 52.0)
-	for btn in [_btn_mode_br, _btn_mode_dr, _vehicle_select, _btn_retry, _btn_support, _btn_donate, _btn_install, _btn_preview_action, _btn_practice, _btn_solo_arena, _btn_create, _btn_join_auto, _btn_join_code, _btn_settings]:
+		_status.custom_minimum_size.y = 24.0 if very_short else (28.0 if short else 34.0)
+	var btn_h := 44.0 if compact else (46.0 if vp.y <= 760.0 else 50.0)
+	for btn in [_btn_mode_br, _btn_mode_dr, _vehicle_select, _btn_preview_toggle, _btn_retry, _btn_support, _btn_donate, _btn_install, _btn_preview_action, _btn_practice, _btn_solo_arena, _btn_create, _btn_join_auto, _btn_join_code, _btn_settings]:
 		if btn != null:
 			btn.custom_minimum_size.y = btn_h
 	for nav_btn in [_btn_prev, _btn_next]:
 		if nav_btn != null:
 			nav_btn.custom_minimum_size = Vector2(44.0, 44.0)
 	if _btn_join_code != null:
-		_btn_join_code.custom_minimum_size.x = 84.0 if narrow else 120.0
+		_btn_join_code.custom_minimum_size.x = 84.0 if compact else 120.0
 	if _code != null:
-		_code.custom_minimum_size.y = 44.0 if short else 48.0
-	_sync_mode_ui(narrow)
+		_code.custom_minimum_size.y = 44.0 if compact else 48.0
+	_sync_mode_ui(compact)
 
 
 func select_game_mode(mode: String) -> void:
@@ -377,8 +414,8 @@ func _on_solo_arena() -> void:
 func _pwa_sync_button() -> void:
 	if _btn_install == null or not OS.has_feature("web") or not Engine.has_singleton("JavaScriptBridge"):
 		return
-	var raw := str(JavaScriptBridge.eval("(window.__kiepiePwa && window.__kiepiePwa.state) ? window.__kiepiePwa.state() : ''", true))
-	if raw == "":
+	var raw := str(JavaScriptBridge.eval("(window.__kiepiePwa && window.__kiepiePwa.state) ? window.__kiepiePwa.state() : ''", true)).strip_edges()
+	if raw == "" or raw == "<null>" or not raw.begins_with("{"):
 		return
 	var parsed: Variant = JSON.parse_string(raw)
 	if not (parsed is Dictionary):
@@ -396,8 +433,8 @@ func _on_install_app() -> void:
 	if not OS.has_feature("web") or not Engine.has_singleton("JavaScriptBridge"):
 		return
 	JavaScriptBridge.eval("window.__kiepiePwa && window.__kiepiePwa.promptInstall && window.__kiepiePwa.promptInstall();", true)
-	var raw := str(JavaScriptBridge.eval("(window.__kiepiePwa && window.__kiepiePwa.state) ? window.__kiepiePwa.state() : ''", true))
-	var parsed: Variant = JSON.parse_string(raw)
+	var raw := str(JavaScriptBridge.eval("(window.__kiepiePwa && window.__kiepiePwa.state) ? window.__kiepiePwa.state() : ''", true)).strip_edges()
+	var parsed: Variant = JSON.parse_string(raw) if raw.begins_with("{") else null
 	var d: Dictionary = parsed if parsed is Dictionary else {}
 	var last_action := str(d.get("last_action", ""))
 	if last_action == "prompted":
@@ -691,7 +728,8 @@ func _pay_handle_result(res: String) -> void:
 				_set_status("Unlocked %s - thank you!" % label, COL_OK)
 				break
 	_pay_update_ui()
-	_sync_vehicle_preview_from_selection(str(Settings.get_value("gameplay", "vehicle", "auto")))
+	if _preview_open:
+		_sync_vehicle_preview_from_selection(str(Settings.get_value("gameplay", "vehicle", "auto")))
 
 
 ## Debug seam for headless assertions.
@@ -762,6 +800,61 @@ func _pay_update_ui() -> void:
 
 
 # --------------------------------------------------------------- showcase ---
+
+func is_vehicle_preview_open() -> bool:
+	return _preview_open
+
+
+func open_vehicle_preview() -> void:
+	_preview_open = true
+	if not is_in_group("back_handler"):
+		add_to_group("back_handler")
+	Settings.call_deferred("sync_back_handler")
+	if _btn_preview_toggle != null:
+		_btn_preview_toggle.text = "HIDE 3D PREVIEW"
+	if _preview_stage != null and _preview_stage.has_method("set_preview_active"):
+		_preview_stage.call("set_preview_active", true)
+	_sync_vehicle_preview_from_selection(str(Settings.get_value("gameplay", "vehicle", "auto")))
+	_apply_safe_area(_safe)
+	if _scroll != null:
+		_scroll.scroll_vertical = 0
+
+
+func close_vehicle_preview() -> void:
+	_preview_open = false
+	if is_in_group("back_handler"):
+		remove_from_group("back_handler")
+	Settings.call_deferred("sync_back_handler")
+	if _btn_preview_toggle != null:
+		_btn_preview_toggle.text = "3D PREVIEW & ABILITIES"
+	if _preview_stage != null and _preview_stage.has_method("set_preview_active"):
+		_preview_stage.call("set_preview_active", false)
+	_apply_safe_area(_safe)
+	if _scroll != null:
+		_scroll.scroll_vertical = 0
+
+
+func toggle_vehicle_preview() -> void:
+	Sfx.play_ui("ui_click")
+	if _preview_open:
+		close_vehicle_preview()
+	else:
+		open_vehicle_preview()
+
+
+func _on_back_requested() -> void:
+	if _preview_open:
+		Sfx.play_ui("ui_click")
+		close_vehicle_preview()
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if _preview_open and event is InputEventKey and (event as InputEventKey).pressed \
+			and not (event as InputEventKey).echo and (event as InputEventKey).keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		Sfx.play_ui("ui_click")
+		close_vehicle_preview()
+
 
 func _sync_vehicle_preview_from_selection(vid: String) -> void:
 	var clean := VehicleRegistry.sanitize_preference(vid)
