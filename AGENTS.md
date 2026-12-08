@@ -167,7 +167,10 @@ godot-4.3 --headless --path godot --export-release "Web" "$PWD/web/index.html"
 - `MainMenu.gd` pays through an explicit `PayState` FSM (`_pay_handle_result()` is the testable
   seam). The `kiepie_pending_payment` localStorage receipt is removed **only after** GDScript
   persists the unlock — never on a transient 502 — and `_pay_open_checkout(pid)` forwards `?p=`.
-  `pay/start.html` uses `heart(it, id)` (config products have no `.id`) and `role="radiogroup"`.
+  `Settings.reset_defaults()` must preserve `purchases/refs`. Offline play works without internet
+  via `practice_mode` local shot tokens in `SideCannons.gd`, `ArenaNet.solo_offline` (`BtnSoloArena`),
+  `patch_web_sw.py` (`FULL_CACHE` precache + `ignoreSearch` + `WARM_OFFLINE`), and `window.__kiepiePwa`.
+  `pay/start.html` uses `heart(it, id, idx)` (config products have no `.id`) and `role="radiogroup"`.
 - The single root `/(.*)` CSP in `vercel.json` must keep `'unsafe-inline'`, `'wasm-unsafe-eval'`
   and `https://api.trytalo.com` / `wss://api.trytalo.com`; `check_web_hygiene.py` merges
   duplicate `/(.*)` rules and asserts these. The service worker must bypass `/api/` and `/pay/`

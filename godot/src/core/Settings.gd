@@ -439,9 +439,14 @@ func apply_quality(preset: String) -> void:
 
 
 func reset_defaults() -> void:
+	var kept_purchases: Variant = null
+	if data.has("purchases") and data["purchases"] is Dictionary:
+		kept_purchases = (data["purchases"] as Dictionary).duplicate(true)
 	data = {}
 	for section in DEFAULTS.keys():
 		data[section] = (DEFAULTS[section] as Dictionary).duplicate(true)
+	if kept_purchases != null and not (kept_purchases as Dictionary).is_empty():
+		data["purchases"] = kept_purchases
 	_cfg = ConfigFile.new()
 	_save()
 	apply_all()

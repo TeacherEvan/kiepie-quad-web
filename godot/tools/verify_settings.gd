@@ -69,9 +69,13 @@ func _run() -> void:
 	_check(bool(settings.call("get_value", "video", "shadows", true)) == false, "low preset disables shadows")
 	_check(str(settings.call("get_value", "video", "quality", "")) == "low", "quality key recorded")
 
+	settings.call("set_value", "purchases", "refs", {"lea": "kp-lea-ZAR-11111111111111111111111111111111"})
 	settings.call("reset_defaults")
 	_check(str(settings.call("display_name")) == "RIDER", "reset defaults restores name")
 	_check(float(settings.call("get_value", "video", "particles", 0.0)) == 1.0, "reset defaults restores particles")
+	var kept_refs: Variant = settings.call("get_value", "purchases", "refs", {})
+	_check(kept_refs is Dictionary and str((kept_refs as Dictionary).get("lea", "")) != "",
+			"reset_defaults preserves purchases/refs")
 	_check(int(settings.call("get_value", "meta", "version", 0)) == 2, "settings schema version is 2")
 	_check(bool(settings.call("get_value", "video", "fullscreen", false)), "fullscreen defaults to true on launch")
 

@@ -74,8 +74,8 @@ func _initialize() -> void:
 
 	# ---------------- cones (ring + a slalom pair)
 	_add_cone_ring(root, 30.0, 24)
-	_add_cones(root, [Vector3(4.2, 0.35, 18), Vector3(-4.2, 0.35, 18),
-						Vector3(4.2, 0.35, -6), Vector3(-4.2, 0.35, -6)])
+	_add_cones(root, [Vector3(4.2, 0.0, 18), Vector3(-4.2, 0.0, 18),
+						Vector3(4.2, 0.0, -6), Vector3(-4.2, 0.0, -6)], "ConeSlalom")
 
 	# ---------------- start line
 	var pad := MeshInstance3D.new()
@@ -179,9 +179,9 @@ func _initialize() -> void:
 	var weapon_label := Label.new()
 	weapon_label.name = "WeaponLabel"
 	weapon_label.text = "MACHINE GUN · READY"
-	weapon_label.position = Vector2(16, 228)
+	weapon_label.position = Vector2(16, 232)
 	weapon_label.offset_right = 266.0
-	weapon_label.offset_bottom = 248.0
+	weapon_label.offset_bottom = 262.0
 	weapon_label.add_theme_font_size_override("font_size", 13)
 	weapon_label.add_theme_color_override("font_color", UI.INFO)
 	weapon_label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.95))
@@ -196,9 +196,9 @@ func _initialize() -> void:
 	reload_bar.max_value = 100.0
 	reload_bar.value = 100.0
 	reload_bar.show_percentage = false
-	reload_bar.position = Vector2(16, 250)
+	reload_bar.position = Vector2(16, 268)
 	reload_bar.offset_right = 200.0
-	reload_bar.offset_bottom = 262.0
+	reload_bar.offset_bottom = 280.0
 	reload_bar.custom_minimum_size = Vector2(184.0, 12.0)
 	reload_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	reload_bar.add_theme_stylebox_override("fill", UI.bar_fill(UI.INFO))
@@ -338,17 +338,17 @@ func _add_cone_ring(root: Node, radius: float, count: int) -> void:
 	var positions: Array = []
 	for i in range(count):
 		var angle := TAU * float(i) / float(count)
-		positions.append(Vector3(cos(angle) * radius, 0.35, sin(angle) * radius))
+		positions.append(Vector3(cos(angle) * radius, 0.0, sin(angle) * radius))
 	_add_cones(root, positions)
 
 
-func _add_cones(root: Node, positions: Array) -> void:
+func _add_cones(root: Node, positions: Array, prefix: String = "Cone") -> void:
 	for i in range(positions.size()):
 		var pos: Vector3 = positions[i]
 		var cone := StaticBody3D.new()
-		cone.name = "Cone%d" % i
+		cone.name = "%s%d" % [prefix, i]
 		cone.set_script(load(OBSTACLE))
-		cone.set("obstacle_name", "Cone%d" % i)
+		cone.set("obstacle_name", "%s%d" % [prefix, i])
 		cone.set("max_health", 15.0)
 		cone.set("debris_pieces", 0)
 		cone.set("spawn_debris", false)

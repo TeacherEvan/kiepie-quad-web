@@ -29,7 +29,6 @@ var _wave: Node3D
 var _rings: Array[MeshInstance3D] = []
 var _core: MeshInstance3D
 var _trail: GPUParticles3D
-var _light: OmniLight3D
 var _last_color := Color(-1, -1, -1, -1)
 var _ray_query: PhysicsRayQueryParameters3D
 
@@ -190,7 +189,6 @@ func _rearm_wave() -> void:
 			_trail.draw_pass_1 = _get_trail_mesh(hit_color)
 		_trail.restart()
 		_trail.emitting = not Settings.reduced_motion() and Settings.quality_multiplier() > 0.0
-	_ensure_light()
 	_animate_rings()
 
 
@@ -205,7 +203,6 @@ func _recycle() -> void:
 		_wave.position = Vector3.ZERO
 	if _trail != null:
 		_trail.emitting = false
-	_release_light()
 	if not pooled:
 		queue_free()
 
@@ -264,7 +261,6 @@ func _build_wave() -> void:
 	_animate_rings()
 	if not Settings.reduced_motion() and Settings.quality_multiplier() > 0.0:
 		_ensure_trail(dir)
-	_ensure_light()
 
 
 func _animate_rings() -> void:
@@ -299,34 +295,6 @@ func _ensure_trail(dir: Vector3) -> void:
 	_trail.draw_pass_1 = _get_trail_mesh(hit_color)
 	add_child(_trail)
 	_trail.emitting = true
-
-
-func _ensure_light() -> void:
-	if Settings.quality_multiplier() < 0.5:
-		_release_light()
-		return
-	if is_instance_valid(_light) and _light.is_in_group("vfx_light"):
-		return
-	_release_light()
-	_light = OmniLight3D.new()
-	_light.light_color = Color(1.0, 0.16, 0.56)
-	_light.light_energy = 2.0
-	_light.omni_range = 3.4
-	_light.add_to_group("vfx_light")
-	add_child(_light)
-	VFX._cap_group(self, "vfx_light", VFX.MAX_IMPACT_LIGHTS)
-
-
-func _release_light() -> void:
-	if is_instance_valid(_light):
-		if _light.is_in_group("vfx_light"):
-			_light.remove_from_group("vfx_light")
-		_light.queue_free()
-	_light = null
-
-
-func _exit_tree() -> void:
-	_release_light()
 
 
 func _physics_process(delta: float) -> void:
@@ -383,5 +351,4 @@ func _physics_process(delta: float) -> void:
 			VfxFactory.impact(fx, point, hit_color, velocity.normalized(), surface, n)
 	if _trail != null:
 		_trail.emitting = false
-	_release_light()
 	_recycle()

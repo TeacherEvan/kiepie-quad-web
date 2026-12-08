@@ -35,7 +35,6 @@ var _health := 60.0
 var _body_size := Vector3.ONE
 var _damage_mat: StandardMaterial3D = null
 var _respawn_timer: Timer = null
-var _debris_timers: Array[Timer] = []
 
 static var _debris_meshes: Array[BoxMesh] = []
 static var _debris_shapes: Array[BoxShape3D] = []
@@ -194,11 +193,11 @@ func smash(impulse: Vector3 = Vector3.ZERO) -> void:
 			dtimer.wait_time = DEBRIS_LIFETIME
 			dtimer.timeout.connect(func() -> void:
 				if is_instance_valid(chunk):
+					chunk.remove_from_group("building_debris")
 					chunk.queue_free()
 			)
 			chunk.add_child(dtimer)
 			dtimer.start()
-			_debris_timers.append(dtimer)
 	# Cap the shared debris group so a chained barrier blast cannot explode it.
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree != null:
@@ -226,15 +225,15 @@ func smash(impulse: Vector3 = Vector3.ZERO) -> void:
 	if _respawn_timer == null:
 		_respawn_timer = Timer.new()
 		_respawn_timer.one_shot = true
-		_respawn_timer.wait_time = RESPAWN_TIME
 		_respawn_timer.timeout.connect(_on_respawn_timeout)
 		add_child(_respawn_timer)
+	_respawn_timer.wait_time = RESPAWN_TIME
 	_respawn_timer.start()
 
 
 func _on_respawn_timeout() -> void:
 	# Occupied respawn deferral: if a bike or hazard is on top of the spawn
-	# volume, defer by 2 s and re-check. Prevents clipping through players.
+	# volume, defer by 2 s and re-check. Ignore Ground/static level geometry on layer 1.
 	var space := get_world_3d()
 	if space != null:
 		var shape := BoxShape3D.new()
@@ -244,8 +243,16 @@ func _on_respawn_timeout() -> void:
 		params.transform = global_transform
 		params.collision_mask = 1 | 2  # layer 1 = bikes, layer 2 = hazards
 		params.exclude = [get_rid()]
-		var overlap := space.direct_space_state.intersect_shape(params, 1)
-		if not overlap.is_empty():
+		var overlap := space.direct_space_state.intersect_shape(params, 16)
+		var blocked := false
+		for hit in overlap:
+			var col: Variant = (hit as Dictionary).get("collider", null)
+			if col is Node:
+				var node := col as Node
+				if node.is_in_group("bike") or node.is_in_group("hazard"):
+					blocked = true
+					break
+		if blocked:
 			# Defer respawn by 2 s.
 			if _respawn_timer != null:
 				_respawn_timer.wait_time = 2.0

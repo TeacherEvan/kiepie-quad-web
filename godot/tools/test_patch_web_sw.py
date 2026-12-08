@@ -99,6 +99,9 @@ def run_tests() -> None:
         assert "const ENGINE_CACHE =" in patched, "missing ENGINE_CACHE"
         assert "self.clients.claim()" in patched, "missing clients.claim()"
         assert "cache.put(event.request, response.clone()).catch(() => {})" in patched, "missing quota catch"
+        assert "cache.addAll(FULL_CACHE)" in patched, "missing FULL_CACHE precache for offline PWA play"
+        assert "ignoreSearch: true" in patched, "missing ignoreSearch cache lookup for offline PWA play"
+        assert "WARM_OFFLINE" in patched, "missing WARM_OFFLINE service worker handler"
 
         # Payment + static-media routes must bypass the SW at the top of the
         # fetch handler with an untouched fetch(request) (no COEP rewrite).

@@ -13,8 +13,12 @@
   h1 { font-size:21px; letter-spacing:.03em; margin:8px 0 6px; }
   p.sub { color:#9aa3b5; font-size:14px; margin:0 0 18px; }
   .note { background:#151b2b; border:1px solid #2a3350; border-radius:10px; padding:12px 14px; font-size:14px; color:#f4d9a0; margin:0 0 18px; }
-  .big { display:inline-block; background:#f0c964; color:#141414; font-weight:800; border:0; border-radius:10px; padding:13px 22px; font-size:16px; cursor:pointer; text-decoration:none; }
-  .help { color:#69718a; font-size:13px; margin-top:22px; }
+  .big { display:inline-block; background:#f0c964; color:#141414; font-weight:800; border:0; border-radius:10px; padding:13px 22px; min-height:44px; line-height:1.2; box-sizing:border-box; font-size:16px; cursor:pointer; text-decoration:none; margin:6px; }
+  .big.sec { background:#151b2b; color:#e8e6df; border:1px solid #2a3350; }
+  .help { color:#9aa3b5; font-size:13px; margin-top:22px; }
+  :focus-visible { outline:2px solid #f0c964; outline-offset:2px; }
+  @media (prefers-reduced-motion: reduce) { * { transition:none !important; animation:none !important; } }
+  @media (forced-colors: active) { .big { border:2px solid ButtonText; } }
 </style>
 </head>
 <body>
@@ -23,7 +27,10 @@
   <h1 id="title">CHECKING PAYMENT…</h1>
   <p class="sub" id="sub">Verifying with Paystack. This only takes a second.</p>
   <div class="note" id="note" hidden></div>
-  <span id="act" hidden><a class="big" href="/">BACK TO THE GAME</a></span>
+  <div id="act" hidden>
+    <a class="big" href="/">BACK TO THE GAME</a>
+    <a id="retry" class="big sec" href="/pay/start.html" hidden>TRY AGAIN</a>
+  </div>
   <p class="help" id="help"></p>
 </main>
 <script>
@@ -43,6 +50,7 @@ if (!REF.test(ref)) {
   $('st').textContent = '🤔';
   $('title').textContent = 'NO PAYMENT FOUND';
   $('sub').textContent = 'This page opens automatically after a Paystack checkout. If you just paid, reopen the support screen in the game and try again.';
+  $('act').hidden = false;
   return;
 }
 
@@ -67,11 +75,15 @@ fetch('/api/paystack/verify', {
     $('title').textContent = 'PAYMENT NOT CONFIRMED';
     $('sub').textContent = 'No matching completed payment for this reference yet. If you were charged, wait a minute and reopen the support screen — or contact us with your Paystack receipt.';
     $('help').textContent = 'Tip: a bank app can show a charge before Paystack fully confirms it here.';
+    $('act').hidden = false;
+    $('retry').hidden = false;
   }
 }).catch(function () {
   $('st').textContent = '📡';
   $('title').textContent = 'CONNECTION PROBLEM';
   $('sub').textContent = 'We could not reach the verification service. Your payment is safe with Paystack — reopen the support screen in the game in a minute.';
+  $('act').hidden = false;
+  $('retry').hidden = false;
 });
 })();
 </script>

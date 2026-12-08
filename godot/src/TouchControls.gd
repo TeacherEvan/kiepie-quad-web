@@ -676,7 +676,7 @@ func _relayout() -> void:
 			_set_rect(steer_pad, 12.0, -196.0, 312.0, -56.0, 0.0)
 			_set_rect(dpad_pad, -14.0 - rw, -14.0 - rh, -14.0, -14.0, 1.0)
 		else:
-			_set_rect(dpad_pad, 12.0, -14.0 - rh, 12.0 + rw, -14.0, 0.0)
+			_set_rect(dpad_pad, 12.0, -56.0 - rh, 12.0 + rw, -56.0, 0.0)
 			_set_rect(steer_pad, -312.0, -196.0, -12.0, -56.0, 1.0)
 
 	if _touch_toggle != null and in_arena:

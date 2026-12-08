@@ -20,6 +20,8 @@ const SPAWN_ORDER := [0, 4, 2, 6, 1, 5, 3, 7]
 
 @export var local_bike_path: NodePath
 
+static var solo_offline := false
+
 var _remote: Dictionary = {}
 var _send_accum := 0.0
 var _streak := 0
@@ -52,6 +54,15 @@ var _peer_vehicle: Dictionary = {}
 
 
 func _ready() -> void:
+	if solo_offline:
+		solo_offline = false
+		if Match != null and not Match.is_playing():
+			Match.clear_lobby()
+		var bike := get_node_or_null(local_bike_path)
+		if bike != null:
+			var combat := bike.get_node_or_null("CombatController")
+			if combat != null:
+				combat.set("practice_mode", true)
 	_place_local_bike_at_roster_slot()
 	_send_accum = 1.0 / SEND_HZ
 	Supabase.broadcast_received.connect(_on_broadcast)

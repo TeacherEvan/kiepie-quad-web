@@ -177,7 +177,7 @@ func on_boomerang_caught(was_caught: bool = true) -> void:
 	if _bike != null and is_inside_tree():
 		var sfx := get_node_or_null("/root/Sfx")
 		if sfx != null and sfx.has_method("play"):
-			sfx.call("play", "pop", 1.45, 0.42)
+			sfx.call("play", "pop", -4.0, 1.45)
 
 
 func trigger_recoil(strength: float = 1.0) -> void:

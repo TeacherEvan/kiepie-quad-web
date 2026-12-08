@@ -193,18 +193,30 @@ func _relayout() -> void:
 		_smash_label.add_theme_font_size_override("font_size", 13 if narrow else 16)
 		_update_smash_label()
 	if _weapon_label != null:
+		var wl_w := minf(210.0, maxf(110.0, vp.x - 156.0)) if narrow else 250.0
 		_weapon_label.position = Vector2(14.0, top_y + 104.0)
+		_weapon_label.offset_right = 14.0 + wl_w
+		_weapon_label.custom_minimum_size = Vector2(wl_w, 0.0)
+		_weapon_label.size.x = wl_w
+		_weapon_label.clip_text = narrow
+		_weapon_label.add_theme_font_size_override("font_size", 11 if narrow else 13)
 	if _reload_bar != null:
-		_reload_bar.position = Vector2(14.0, top_y + 124.0)
+		_reload_bar.position = Vector2(14.0, top_y + 138.0)
 		var rbw := 132.0 if narrow else 184.0
 		_reload_bar.custom_minimum_size = Vector2(rbw, 10.0)
 		_reload_bar.size = Vector2(rbw, 10.0)
 	if _restart_btn != null:
 		_restart_btn.offset_left = -132.0 if narrow else -150.0
 		_restart_btn.offset_right = -14.0
+		_restart_btn.offset_top = 10.0
+		_restart_btn.offset_bottom = 54.0 if compact_h else 56.0
 	if _view_btn != null:
 		_view_btn.offset_left = -132.0 if narrow else -150.0
 		_view_btn.offset_right = -14.0
+		_view_btn.offset_top = 60.0 if compact_h else 68.0
+		_view_btn.offset_bottom = 104.0 if compact_h else 120.0
 	if _menu_btn != null:
 		_menu_btn.offset_left = -132.0 if narrow else -150.0
 		_menu_btn.offset_right = -14.0
+		_menu_btn.offset_top = 110.0 if compact_h else 126.0
+		_menu_btn.offset_bottom = 154.0 if compact_h else 178.0

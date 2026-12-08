@@ -44,7 +44,7 @@ function readJsonBody(req, maxBytes = 4096) {
 		const parse = (raw) => {
 			try {
 				const parsed = JSON.parse(raw);
-				succeed(parsed && typeof parsed === 'object' ? parsed : {});
+				succeed(parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {});
 			} catch (_e) {
 				fail('BAD_JSON', 'bad json');
 			}
@@ -94,7 +94,7 @@ function readJsonBody(req, maxBytes = 4096) {
 					fail('TOO_LARGE', 'payload too large');
 					return;
 				}
-				succeed(req.body);
+				succeed(Array.isArray(req.body) ? {} : req.body);
 				return;
 			}
 		}

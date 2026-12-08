@@ -1,0 +1,32 @@
+{
+  "version": "2.1.0",
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "kiepie-quad-surgical-audit",
+          "informationUri": "https://kiepie-quad-web.vercel.app",
+          "rules": [
+            { "id": "AUD-P0-01", "name": "DeadPaylockPollFSM", "defaultConfiguration": { "level": "error" } },
+            { "id": "AUD-P0-02", "name": "SettingsResetWipesPurchases", "defaultConfiguration": { "level": "error" } },
+            { "id": "AUD-P1-01", "name": "PaylockGrandfatherAndUX", "defaultConfiguration": { "level": "error" } },
+            { "id": "AUD-P1-04", "name": "DeathRaceHorizonZFighting", "defaultConfiguration": { "level": "error" } },
+            { "id": "AUD-P1-05", "name": "MatchHudMobileOverlap", "defaultConfiguration": { "level": "error" } },
+            { "id": "AUD-P1-09", "name": "ObstacleRespawnBlockedByGround", "defaultConfiguration": { "level": "error" } },
+            { "id": "AUD-P1-12", "name": "OfflineWeaponsAndPwaInstall", "defaultConfiguration": { "level": "error" } },
+            { "id": "AUD-P2-01", "name": "HttpJsonArrayNormalization", "defaultConfiguration": { "level": "warning" } }
+          ]
+        }
+      },
+      "results": [
+        { "ruleId": "AUD-P0-01", "level": "error", "message": { "text": "Fixed dead _pay_poll_tick() FSM, __kiepieSessionRefs JSON parse, and premature localStorage receipt deletion." }, "locations": [{ "physicalLocation": { "artifactLocation": { "uri": "godot/src/ui/MainMenu.gd" }, "region": { "startLine": 444 } } }] },
+        { "ruleId": "AUD-P0-02", "level": "error", "message": { "text": "Fixed Settings.reset_defaults() erasing paid purchases/refs." }, "locations": [{ "physicalLocation": { "artifactLocation": { "uri": "godot/src/core/Settings.gd" }, "region": { "startLine": 441 } } }] },
+        { "ruleId": "AUD-P1-04", "level": "error", "message": { "text": "Fixed DeathRace HorizonSkirt/Ground coplanar z-fighting at y=0.000." }, "locations": [{ "physicalLocation": { "artifactLocation": { "uri": "godot/tools/build_deathrace.gd" }, "region": { "startLine": 110 } } }] },
+        { "ruleId": "AUD-P1-05", "level": "error", "message": { "text": "Fixed MatchHud Announce, HitMarker pivot, narrow Scoreboard, FpsTip, and overlay wrapping." }, "locations": [{ "physicalLocation": { "artifactLocation": { "uri": "godot/src/ui/MatchHud.gd" }, "region": { "startLine": 173 } } }] },
+        { "ruleId": "AUD-P1-09", "level": "error", "message": { "text": "Fixed DestructibleObstacle respawn blocked by layer-1 Ground and 2.0s timer mutation." }, "locations": [{ "physicalLocation": { "artifactLocation": { "uri": "godot/src/DestructibleObstacle.gd" }, "region": { "startLine": 235 } } }] },
+        { "ruleId": "AUD-P1-12", "level": "error", "message": { "text": "Enabled offline weapon firing in practice_mode, Solo Arena offline entry, and full PWA offline install/precaching." }, "locations": [{ "physicalLocation": { "artifactLocation": { "uri": "godot/src/game/SideCannons.gd" }, "region": { "startLine": 563 } } }] }
+      ]
+    }
+  ]
+}

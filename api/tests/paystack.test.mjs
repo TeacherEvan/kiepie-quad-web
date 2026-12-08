@@ -416,4 +416,54 @@ test('pay/start.html: product cards select lea/bigben in a DOM stub', async () =
 	// Donation links: only the https:// URL is published.
 	assert.equal(byId.donlinks.children.length, 1);
 	assert.equal(byId.donlinks.children[0].href, 'https://paypal.example/donate');
+
+	// Radiogroup keyboard navigation: ArrowDown cycles selection to bigben.
+	byId.products.children[0].dispatch('keydown', { key: 'ArrowDown', preventDefault() {} });
+	assert.equal(ctx.window.__payState().sel, 'bigben');
+	assert.equal(byId.products.children[1].getAttribute('aria-checked'), 'true');
+});
+
+test('readJsonBody normalizes JSON array payloads to {}', async () => {
+	const rawReq = Readable.from([Buffer.from('[1,2,3]')]);
+	assert.deepEqual(await http.readJsonBody(rawReq), {});
+	const parsedReq = { body: ['a', 'b'], readableEnded: true };
+	assert.deepEqual(await http.readJsonBody(parsedReq), {});
+});
+
+test('pay/callback.html reveals #act back link on missing reference and failure', async () => {
+	const html = fs.readFileSync(fileURLToPath(new URL('../../pay/callback.html', import.meta.url)), 'utf8');
+	const match = html.match(/<script>([\s\S]*?)<\/script>/);
+	assert.ok(match, 'callback.html must contain an inline <script>');
+
+	function runCallback(search, fetchImpl) {
+		const byId = {};
+		const getEl = (id) => byId[id] || (byId[id] = { id, hidden: id === 'act' || id === 'retry' || id === 'note', textContent: '' });
+		const ctx = vm.createContext({
+			window: { location: { search } },
+			history: { replaceState() {} },
+			document: { getElementById: getEl },
+			fetch: fetchImpl,
+			URLSearchParams,
+			console,
+		});
+		vm.runInContext(match[1], ctx);
+		return byId;
+	}
+
+	const noRef = runCallback('', async () => ({ json: async () => ({}) }));
+	assert.equal(noRef.act.hidden, false);
+
+	const unconfirmed = runCallback('?reference=kp-lea-ZAR-' + 'a'.repeat(32), async () => ({
+		json: async () => ({ ok: true, valid: false }),
+	}));
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.equal(unconfirmed.act.hidden, false);
+	assert.equal(unconfirmed.retry.hidden, false);
+
+	const netErr = runCallback('?reference=kp-lea-ZAR-' + 'b'.repeat(32), async () => {
+		throw new Error('offline');
+	});
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.equal(netErr.act.hidden, false);
+	assert.equal(netErr.retry.hidden, false);
 });

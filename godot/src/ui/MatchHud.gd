@@ -172,10 +172,16 @@ func _ready() -> void:
 	add_child(_vignette)
 	_announce_label = Label.new()
 	_announce_label.name = "Announce"
-	_announce_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_announce_label.anchor_left = 0.0
+	_announce_label.anchor_right = 1.0
+	_announce_label.anchor_top = 0.0
+	_announce_label.anchor_bottom = 0.0
+	_announce_label.offset_left = 12.0
+	_announce_label.offset_right = -12.0
 	_announce_label.offset_top = 96.0
-	_announce_label.offset_bottom = 150.0
+	_announce_label.offset_bottom = 160.0
 	_announce_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_announce_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_announce_label.add_theme_font_size_override("font_size", 34)
 	_announce_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.25))
 	_announce_label.add_theme_constant_override("outline_size", 8)
@@ -191,6 +197,7 @@ func _ready() -> void:
 	_hitmarker.offset_right = 15.0
 	_hitmarker.offset_top = -18.0
 	_hitmarker.offset_bottom = 12.0
+	_hitmarker.pivot_offset = Vector2(15.0, 15.0)
 	_hitmarker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hitmarker.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_hitmarker.add_theme_font_size_override("font_size", 36)
@@ -378,11 +385,13 @@ func _relayout() -> void:
 			feed.offset_top = 10.0
 			feed.offset_bottom = 106.0
 
-	var respawn := get_node_or_null("RespawnOverlay") as Control
+	var respawn := get_node_or_null("RespawnOverlay") as Label
 	if respawn != null:
 		var rw := minf(560.0, vp.x - 24.0)
 		respawn.offset_left = -rw * 0.5
 		respawn.offset_right = rw * 0.5
+		respawn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		respawn.add_theme_font_size_override("font_size", 22 if narrow else 30)
 
 	var result := get_node_or_null("ResultPanel") as Control
 	if result != null:
@@ -392,6 +401,32 @@ func _relayout() -> void:
 		result.offset_right = pw * 0.5
 		result.offset_top = -ph * 0.5
 		result.offset_bottom = ph * 0.5
+		var wlbl := result.get_node_or_null("WinnerLabel") as Label
+		if wlbl != null:
+			wlbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			wlbl.add_theme_font_size_override("font_size", 24 if narrow else 34)
+
+	var scoreboard := get_node_or_null("Scoreboard") as Control
+	if scoreboard != null:
+		var old_h := maxf(54.0, scoreboard.offset_bottom - scoreboard.offset_top)
+		scoreboard.anchor_left = 1.0
+		scoreboard.anchor_right = 1.0
+		scoreboard.anchor_top = 0.0
+		scoreboard.anchor_bottom = 0.0
+		if narrow:
+			scoreboard.offset_left = -minf(240.0, vp.x - 20.0)
+			scoreboard.offset_right = -10.0
+			scoreboard.offset_top = 110.0
+		else:
+			scoreboard.offset_left = -260.0
+			scoreboard.offset_right = -12.0
+			scoreboard.offset_top = 62.0
+		scoreboard.offset_bottom = scoreboard.offset_top + old_h
+
+	if _announce_label != null:
+		_announce_label.offset_top = 112.0 if narrow else 96.0
+		_announce_label.offset_bottom = _announce_label.offset_top + 64.0
+		_announce_label.add_theme_font_size_override("font_size", 22 if narrow else 34)
 
 	if _speed_label != null:
 		if narrow:
@@ -423,8 +458,10 @@ func _reduced_motion() -> bool:
 
 
 func _maybe_show_fps_tip() -> void:
-	## One-time tip on mobile web: if you see display glitches, lower Max FPS in Settings → Video.
+	## One-time tip on mobile web: if you see display glitches, lower Max FPS in Settings > Video.
 	if _fps_tip_shown:
+		return
+	if _reduced_motion():
 		return
 	if not Settings._is_mobile_web():
 		return
@@ -433,15 +470,22 @@ func _maybe_show_fps_tip() -> void:
 	_fps_tip_shown = true
 	var tip := Label.new()
 	tip.name = "FpsTip"
-	tip.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	tip.offset_bottom = -48.0
+	tip.anchor_left = 0.0
+	tip.anchor_right = 1.0
+	tip.anchor_top = 1.0
+	tip.anchor_bottom = 1.0
+	tip.offset_left = 16.0
+	tip.offset_right = -16.0
+	tip.offset_top = -198.0
+	tip.offset_bottom = -150.0
 	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	tip.add_theme_font_size_override("font_size", 15)
+	tip.add_theme_font_size_override("font_size", 14)
 	tip.add_theme_color_override("font_color", Color(1.0, 0.95, 0.85, 1.0))
 	tip.add_theme_constant_override("outline_size", 6)
 	tip.add_theme_color_override("font_outline_color", Color(0.1, 0.03, 0.0, 0.95))
-	tip.text = "Experiencing display issues? Open SETTINGS → VIDEO → Max FPS and try 30 or 50."
+	tip.add_theme_stylebox_override("normal", UI.chip())
+	tip.text = "Experiencing display issues? Open SETTINGS > VIDEO > Max FPS and try 30 or 50."
 	tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(tip)
 	# Static tip (no animated fade): reduced-motion users never see it;
@@ -536,6 +580,7 @@ func announce(text: String) -> void:
 	_announce_label.modulate.a = 1.0
 	_announce_label.scale = Vector2.ONE
 	_announce_label.text = text
+	_announce_label.pivot_offset = _announce_label.size * 0.5
 	if _reduced_motion():
 		_announce_label.modulate.a = 1.0
 		await get_tree().create_timer(1.4).timeout
@@ -757,6 +802,8 @@ func _refresh_banner() -> void:
 	elif Match.has_method("game_mode") and str(Match.call("game_mode")) == "death_race":
 		var target_laps := int(Match.call("lap_target")) if Match.has_method("lap_target") else 3
 		banner.text = "LAP %d/%d" % [mini(target_laps, Match.my_score() + 1), target_laps]
+	elif Match.lobby.is_empty():
+		banner.text = "OFFLINE SOLO"
 	else:
 		banner.text = "%d/%d" % [Match.my_score(), Match.kill_target()]
 

@@ -496,8 +496,7 @@ func _add_match_hud(root: Node) -> void:
 	speed_lbl.offset_bottom = -20.0
 	speed_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	speed_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	speed_lbl.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0, 0.95))
-	speed_lbl.add_theme_font_size_override("font_size", 20)
+	_outlined(speed_lbl, Color(0.92, 0.96, 1.0, 0.95), 20, 6)
 	hud.add_child(speed_lbl)
 
 	root.add_child(hud)

@@ -19,6 +19,9 @@ const VEHICLE_IDS := VehicleRegistry.ALL_IDS
 ## every display amount arrives from /api/paystack/config at runtime.
 const PRODUCT_BY_VEHICLE := {"LeaUnicorn": "lea", "AstonMartin": "bigben"}
 const PAY_START_PATH := "/pay/start.html"
+const VEHICLE_LABELS := ["AUTO (DEAL)", "KIEPIE QUAD", "NARDUS", "BIG-BEN F1", "EVAN THE SKELETON", "LEA UNICORN"]
+
+enum PayState { IDLE, IN_FLIGHT, DONE }
 
 ## Selected Dashboard game mode: "battle_royale" (default) | "death_race"
 static var selected_game_mode := "battle_royale"
@@ -32,6 +35,8 @@ static var selected_game_mode := "battle_royale"
 @onready var _btn_mode_dr: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/ModeRow/BtnModeDeathRace")
 @onready var _vehicle_select: OptionButton = get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/VehicleRow/VehicleSelect")
 @onready var _btn_practice: Button = $SafeMargin/Scroll/ScrollBox/Card/VBox/BtnPractice
+@onready var _btn_solo_arena: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/BtnSoloArena")
+@onready var _btn_install: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/BtnInstall")
 @onready var _btn_create: Button = $SafeMargin/Scroll/ScrollBox/Card/VBox/BtnCreate
 @onready var _btn_join_auto: Button = $SafeMargin/Scroll/ScrollBox/Card/VBox/BtnJoinAuto
 @onready var _btn_join_code: Button = $SafeMargin/Scroll/ScrollBox/Card/VBox/JoinRow/BtnJoinCode
@@ -49,6 +54,10 @@ var _unlocked: Dictionary = {}
 var _pay_poll_td := 0.0
 var _pay_polls := 0
 var _pay_result_seen := ""
+var _pay_state: int = PayState.IDLE
+var _initial_saved_vehicle: String = "auto"
+var _pwa_poll_td := 0.0
+var _pwa_polls := 0
 
 
 func _ready() -> void:
@@ -66,36 +75,49 @@ func _ready() -> void:
 			Sfx.play_ui("ui_click")
 			select_game_mode("death_race"))
 	if _vehicle_select != null:
-		var saved_v := str(Settings.get_value("gameplay", "vehicle", "auto"))
-		var v_idx := VEHICLE_IDS.find(saved_v)
+		_initial_saved_vehicle = str(Settings.get_value("gameplay", "vehicle", "auto"))
+		var v_idx := VEHICLE_IDS.find(_initial_saved_vehicle)
 		_vehicle_select.selected = v_idx if v_idx >= 0 else 0
 		_vehicle_select.item_selected.connect(func(i: int) -> void:
 			Sfx.play_ui("ui_click")
 			var vid: String = VEHICLE_IDS[clampi(i, 0, VEHICLE_IDS.size() - 1)]
 			if not _pay_allow_vehicle(vid):
 				var keep_v := str(Settings.get_value("gameplay", "vehicle", "auto"))
+				if not _pay_allow_vehicle(keep_v):
+					keep_v = "auto"
 				var keep_idx := VEHICLE_IDS.find(keep_v)
 				_vehicle_select.selected = keep_idx if keep_idx >= 0 else 0
 				_set_status(_pay_locked_message(vid), COL_INFO)
-				_pay_open_checkout()
+				_pay_open_checkout(str(PRODUCT_BY_VEHICLE.get(vid, "")))
 				return
 			Settings.set_value("gameplay", "vehicle", vid))
 	_btn_practice.pressed.connect(_on_practice)
+	if _btn_solo_arena != null:
+		_btn_solo_arena.pressed.connect(_on_solo_arena)
+	if _btn_install != null:
+		_btn_install.visible = false
+		_btn_install.pressed.connect(_on_install_app)
 	_btn_create.pressed.connect(_on_create)
 	_btn_join_auto.pressed.connect(_on_join_auto)
 	_btn_join_code.pressed.connect(_on_join_code)
 	_btn_settings.pressed.connect(_on_settings)
+	if _pay_status != null:
+		_pay_status.visible = false
 	if _btn_support != null:
+		_btn_support.visible = false
 		_btn_support.pressed.connect(func() -> void:
 			Sfx.play_ui("ui_click")
 			_pay_open_checkout())
 	if _btn_donate != null:
+		_btn_donate.visible = false
 		_btn_donate.pressed.connect(func() -> void:
 			Sfx.play_ui("ui_click")
 			_pay_open_checkout())
 	_pay_load_state()
-	if OS.has_feature("web"):
+	if OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):
 		_pay_install_js()
+		_pay_poll_tick()
+		_pwa_sync_button()
 	if _btn_retry != null:
 		_btn_retry.pressed.connect(_on_retry)
 	_code.text_submitted.connect(_on_join_code)
@@ -117,7 +139,7 @@ func _ready() -> void:
 		_set_status("Ready · %s · %s" % [label, Settings.display_name()], COL_OK)
 	elif not Supabase.is_connecting():
 		var err_msg := str(Supabase.last_auth_error).strip_edges()
-		_set_status(("Offline · %s" % err_msg) if err_msg != "" else "Offline · check connection and retry", COL_WARN)
+		_set_status(("Offline · %s · Offline tracks ready" % err_msg) if err_msg != "" else "Offline · Offline tracks ready", COL_WARN)
 		if _btn_retry != null:
 			_btn_retry.visible = true
 	else:
@@ -195,7 +217,7 @@ func _apply_responsive_layout(vp: Vector2, _margin: MarginContainer = null) -> v
 	if _status != null:
 		_status.custom_minimum_size.y = 24.0 if very_short else (28.0 if short else 44.0)
 	var btn_h := 44.0 if short else 52.0
-	for btn in [_btn_mode_br, _btn_mode_dr, _vehicle_select, _btn_retry, _btn_practice, _btn_create, _btn_join_auto, _btn_join_code, _btn_settings]:
+	for btn in [_btn_mode_br, _btn_mode_dr, _vehicle_select, _btn_retry, _btn_support, _btn_donate, _btn_install, _btn_practice, _btn_solo_arena, _btn_create, _btn_join_auto, _btn_join_code, _btn_settings]:
 		if btn != null:
 			btn.custom_minimum_size.y = btn_h
 	if _btn_join_code != null:
@@ -251,6 +273,8 @@ func _sync_mode_ui(narrow: bool = get_viewport_rect().size.x <= 480.0) -> void:
 		subtitle.text = "DEATH RACE  ·  3 LAPS · LOOPS, PITS & FULL ARSENAL" if is_race else "BATTLE ROYALE  ·  ARENA COMBAT · ROCKETS & METEORS"
 	if _btn_practice != null:
 		_btn_practice.text = "PRACTICE (DEATH RACE TRACK)" if is_race else "PRACTICE (FREE RIDE)"
+	if _btn_solo_arena != null:
+		_btn_solo_arena.visible = not is_race
 
 
 # --------------------------------------------------------------- actions ---
@@ -261,6 +285,49 @@ func _on_practice() -> void:
 		get_tree().change_scene_to_file(SCENE_DEATH_RACE)
 	else:
 		get_tree().change_scene_to_file(SCENE_TEST_RIDE)
+
+
+func _on_solo_arena() -> void:
+	Sfx.play_ui("ui_click")
+	var net_script = load("res://src/game/ArenaNet.gd")
+	if net_script != null:
+		net_script.solo_offline = true
+	get_tree().change_scene_to_file(SCENE_ARENA)
+
+
+func _pwa_sync_button() -> void:
+	if _btn_install == null or not OS.has_feature("web") or not Engine.has_singleton("JavaScriptBridge"):
+		return
+	var raw := str(JavaScriptBridge.eval("(window.__kiepiePwa && window.__kiepiePwa.state) ? window.__kiepiePwa.state() : ''", true))
+	if raw == "":
+		return
+	var parsed: Variant = JSON.parse_string(raw)
+	if not (parsed is Dictionary):
+		return
+	var d := parsed as Dictionary
+	var installed := bool(d.get("installed", false))
+	var offline_ready := bool(d.get("offline_ready", false))
+	_btn_install.visible = not installed
+	if not installed:
+		_btn_install.text = "INSTALL APP (OFFLINE READY)" if offline_ready else "INSTALL FOR OFFLINE PLAY"
+
+
+func _on_install_app() -> void:
+	Sfx.play_ui("ui_click")
+	if not OS.has_feature("web") or not Engine.has_singleton("JavaScriptBridge"):
+		return
+	JavaScriptBridge.eval("window.__kiepiePwa && window.__kiepiePwa.promptInstall && window.__kiepiePwa.promptInstall();", true)
+	var raw := str(JavaScriptBridge.eval("(window.__kiepiePwa && window.__kiepiePwa.state) ? window.__kiepiePwa.state() : ''", true))
+	var parsed: Variant = JSON.parse_string(raw)
+	var d: Dictionary = parsed if parsed is Dictionary else {}
+	var last_action := str(d.get("last_action", ""))
+	if last_action == "prompted":
+		_set_status("Install prompt opened - play offline anytime!", COL_OK)
+	elif last_action == "ios":
+		_set_status("iPhone/iPad: tap Share -> Add to Home Screen for offline play", COL_INFO)
+	else:
+		_set_status("Use browser menu -> Install App / Add to Home Screen · Offline cache ready", COL_INFO)
+	_pwa_sync_button()
 
 
 func _prepare_lobby(mode: String, code: String) -> bool:
@@ -372,16 +439,17 @@ func _pay_locked_message(vid: String) -> String:
 	var pid := str(PRODUCT_BY_VEHICLE.get(vid, ""))
 	var info: Variant = _pay_cfg.get("products", {}).get(pid, {})
 	var label := str((info as Dictionary).get("label", vid))
-	return "%s is a supporter unlock — tap SUPPORT · UNLOCK RIDES ❤" % label
+	return "%s is a supporter unlock - tap SUPPORT · UNLOCK RIDES" % label
 
 
-func _pay_open_checkout() -> void:
+func _pay_open_checkout(product_id: String = "") -> void:
 	if not OS.has_feature("web"):
 		_set_status("Supporter unlocks live in the web build — open kiepie-quad-web.vercel.app", COL_INFO)
 		return
 	if not Engine.has_singleton("JavaScriptBridge"):
 		return
-	JavaScriptBridge.eval("(function(){ window.location.assign(" + JSON.stringify(PAY_START_PATH) + "); })();", true)
+	var target := PAY_START_PATH + ("?p=" + product_id if product_id != "" else "")
+	JavaScriptBridge.eval("(function(){ window.location.assign(" + JSON.stringify(target) + "); })();", true)
 
 
 func _pay_load_state() -> void:
@@ -410,21 +478,48 @@ func _pay_install_js() -> void:
   if (window.__kiepiePayInstalled) return;
   window.__kiepiePayInstalled = true;
   window.__kiepiePayResult = "";
+  window.__kiepiePayClearPending = () => {
+    try { window.localStorage.removeItem("kiepie_pending_payment"); } catch (_) {}
+  };
   window.__kiepiePayStart = () => {
     window.__kiepiePayResult = "";
-    let refs = {};
-    try { refs = JSON.parse(window.__kiepieSessionRefs || "{}"); } catch (_) { refs = {}; }
+    const refs = (window.__kiepieSessionRefs && typeof window.__kiepieSessionRefs === "object")
+      ? window.__kiepieSessionRefs
+      : {};
+    void refs;
     let pending = null;
     try { pending = window.localStorage.getItem("kiepie_pending_payment"); } catch (_) {}
     const pv = pending
-      ? fetch("/api/paystack/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reference: pending }) }).then(r => r.json())
-      : Promise.resolve(null);
-    Promise.all([fetch("/api/paystack/config").then(r => r.json()), pv])
-      .then(([cfg, chk]) => {
-        try { if (pending) window.localStorage.removeItem("kiepie_pending_payment"); } catch (_) {}
-        let pendingOk = null;
-        if (chk && chk.ok && chk.valid && chk.product) pendingOk = { product: chk.product, reference: pending };
-        window.__kiepiePayResult = JSON.stringify({ ok: true, cfg, pending: pendingOk });
+      ? fetch("/api/paystack/verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reference: pending })
+        }).then(async (r) => {
+          if (!r.ok) return { status: "transient", pending: null };
+          const chk = await r.json();
+          if (chk && chk.ok && chk.valid && chk.product) {
+            return { status: "valid", pending: { product: chk.product, reference: pending } };
+          }
+          if (chk && chk.ok && chk.valid === false) {
+            return { status: "invalid", pending: null };
+          }
+          return { status: "transient", pending: null };
+        }).catch(() => ({ status: "transient", pending: null }))
+      : Promise.resolve({ status: "none", pending: null });
+    Promise.all([
+      fetch("/api/paystack/config").then((r) => {
+        if (!r.ok) throw new Error("config_http_" + r.status);
+        return r.json();
+      }),
+      pv
+    ])
+      .then(([cfg, pvRes]) => {
+        window.__kiepiePayResult = JSON.stringify({
+          ok: true,
+          cfg,
+          pending: pvRes.pending,
+          pending_status: pvRes.status
+        });
       })
       .catch(() => { window.__kiepiePayResult = JSON.stringify({ ok: false }); });
   };
@@ -435,8 +530,17 @@ func _pay_install_js() -> void:
 func _process(delta: float) -> void:
 	if not OS.has_feature("web") or not Engine.has_singleton("JavaScriptBridge"):
 		return
+	if _pwa_polls < 20:
+		_pwa_poll_td += delta
+		if _pwa_poll_td >= 1.0:
+			_pwa_poll_td = 0.0
+			_pwa_polls += 1
+			_pwa_sync_button()
+	if _pay_state == PayState.DONE:
+		return
+	var interval := 0.25 if _pay_state == PayState.IN_FLIGHT else 1.5
 	_pay_poll_td += delta
-	if _pay_poll_td >= 1.5:
+	if _pay_poll_td >= interval:
 		_pay_poll_td = 0.0
 		_pay_poll_tick()
 
@@ -444,11 +548,12 @@ func _process(delta: float) -> void:
 func _pay_poll_tick() -> void:
 	## 200 attempts ≈ 5 min: a cold page is still downloading the wasm bundle
 	## when the first polls fire; the config handshake must outlive the boot.
-	if _pay_polls > 200:
+	if _pay_state == PayState.DONE or _pay_polls > 200:
 		return
 	_pay_polls += 1
-	if _pay_cfg.is_empty():
+	if _pay_state == PayState.IDLE:
 		_pay_sync_state()
+		_pay_state = PayState.IN_FLIGHT
 		JavaScriptBridge.eval("window.__kiepiePayStart && window.__kiepiePayStart();", true)
 		return
 	var res := str(JavaScriptBridge.eval("window.__kiepiePayResult || \"\"", true))
@@ -463,29 +568,60 @@ func _pay_handle_result(res: String) -> void:
 	_pay_result_seen = res
 	var parsed: Variant = JSON.parse_string(res)
 	if parsed == null or not (parsed is Dictionary):
+		_pay_state = PayState.IDLE
 		return
 	var d := parsed as Dictionary
 	if not bool(d.get("ok", false)):
+		_pay_state = PayState.IDLE
 		return
 	var cfg: Variant = d.get("cfg", {})
 	if cfg is Dictionary:
 		_pay_cfg = cfg
+	_pay_state = PayState.DONE
 	var pend: Variant = d.get("pending", null)
+	var unlocked_pid := ""
 	if pend is Dictionary:
 		var pid := str((pend as Dictionary).get("product", ""))
 		var pref := str((pend as Dictionary).get("reference", ""))
 		if pid != "" and pref != "":
 			_pay_refs[pid] = pref
 			_unlocked[pid] = true
+			unlocked_pid = pid
 			_pay_save_state()
+			if OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):
+				JavaScriptBridge.eval("window.__kiepiePayClearPending && window.__kiepiePayClearPending();", true)
+	elif str(d.get("pending_status", "")) == "invalid":
+		if OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):
+			JavaScriptBridge.eval("window.__kiepiePayClearPending && window.__kiepiePayClearPending();", true)
 	_grandfather()
+	var cur_v := str(Settings.get_value("gameplay", "vehicle", "auto"))
+	if not _pay_allow_vehicle(cur_v):
+		Settings.set_value("gameplay", "vehicle", "auto")
+		if _vehicle_select != null:
+			_vehicle_select.selected = 0
+	if unlocked_pid != "":
+		for vid in PRODUCT_BY_VEHICLE.keys():
+			if str(PRODUCT_BY_VEHICLE[vid]) == unlocked_pid:
+				Settings.set_value("gameplay", "vehicle", vid)
+				var idx := VEHICLE_IDS.find(vid)
+				if _vehicle_select != null and idx >= 0:
+					_vehicle_select.selected = idx
+				var label: String = str(VEHICLE_LABELS[idx]) if idx >= 0 and idx < VEHICLE_LABELS.size() else vid
+				_set_status("Unlocked %s - thank you!" % label, COL_OK)
+				break
 	_pay_update_ui()
 
 
 ## Debug seam for headless assertions.
 func _pay_debug_state() -> Dictionary:
+	var fsm_name := "idle"
+	if _pay_state == PayState.IN_FLIGHT:
+		fsm_name = "in_flight"
+	elif _pay_state == PayState.DONE:
+		fsm_name = "done"
 	return {
 		"state": str(_pay_cfg.get("enabled", false)) if not _pay_cfg.is_empty() else "no_cfg",
+		"fsm": fsm_name,
 		"polls": _pay_polls,
 		"cfg_empty": _pay_cfg.is_empty(),
 		"unlocked": _unlocked.duplicate(),
@@ -501,7 +637,7 @@ func _grandfather() -> void:
 		var pid := str(PRODUCT_BY_VEHICLE[vid])
 		if _pay_refs.has(pid):
 			continue
-		if str(Settings.get_value("gameplay", "vehicle", "auto")) == vid:
+		if _initial_saved_vehicle == vid:
 			_pay_refs[pid] = "grandfathered"
 			_unlocked[pid] = true
 			_pay_save_state()
@@ -520,6 +656,15 @@ func _pay_update_ui() -> void:
 	var don_ok := enabled and (str(donations.get("paypal", "")) != "" or str(donations.get("wise", "")) != "")
 	if _btn_donate != null:
 		_btn_donate.visible = don_ok
+	if _vehicle_select != null:
+		var count := mini(_vehicle_select.item_count, mini(VEHICLE_IDS.size(), VEHICLE_LABELS.size()))
+		for i in range(count):
+			var vid: String = VEHICLE_IDS[i]
+			var base_label: String = VEHICLE_LABELS[i]
+			if enabled and PRODUCT_BY_VEHICLE.has(vid) and not _unlocked.has(str(PRODUCT_BY_VEHICLE[vid])):
+				_vehicle_select.set_item_text(i, base_label + " [LOCKED]")
+			else:
+				_vehicle_select.set_item_text(i, base_label)
 	if not enabled or _pay_status == null:
 		return
 	var total := PRODUCT_BY_VEHICLE.size()
@@ -528,6 +673,6 @@ func _pay_update_ui() -> void:
 		if _unlocked.has(str(pid_v)):
 			have += 1
 	if have >= total:
-		_pay_status.text = "SUPPORTER RIDES %d/%d · ALL UNLOCKED — thank you ❤" % [have, total]
+		_pay_status.text = "SUPPORTER RIDES %d/%d · ALL UNLOCKED - thank you" % [have, total]
 	else:
 		_pay_status.text = "SUPPORTER RIDES %d/%d UNLOCKED" % [have, total]

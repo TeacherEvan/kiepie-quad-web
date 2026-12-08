@@ -31,6 +31,7 @@ func _run() -> void:
 	_respawn_deadline()
 	_stale_leave_lobby_protection()
 	await _phase1_audit_regressions()
+	await _phase2_audit_regressions()
 	guard.call("restore", root, cfg_snap)
 	print("AUDIT REGRESSIONS: %d failure(s)" % _fail)
 	quit(1 if _fail > 0 else 0)
@@ -434,3 +435,158 @@ func _phase1_audit_regressions() -> void:
 	vid["particles"] = 1.0
 	cfg["video"] = vid
 	settings.set("data", cfg)
+
+
+func _phase2_audit_regressions() -> void:
+	# 1. DestructibleObstacle respawns on top of layer-1 Ground StaticBody3D and resets timer wait_time
+	var holder := Node3D.new()
+	holder.name = "Phase2ObsHolder"
+	root.add_child(holder)
+	var ground := StaticBody3D.new()
+	ground.name = "Ground"
+	ground.collision_layer = 1
+	ground.position = Vector3(0.0, -0.5, 0.0)
+	var gcol := CollisionShape3D.new()
+	var gbox := BoxShape3D.new()
+	gbox.size = Vector3(20.0, 1.0, 20.0)
+	gcol.shape = gbox
+	ground.add_child(gcol)
+	holder.add_child(ground)
+
+	var obs := StaticBody3D.new()
+	obs.set_script(load("res://src/DestructibleObstacle.gd"))
+	obs.set("spawn_debris", false)
+	var ocol := CollisionShape3D.new()
+	var obox := BoxShape3D.new()
+	obox.size = Vector3(1.0, 1.0, 1.0)
+	ocol.shape = obox
+	ocol.position = Vector3(0.0, 0.5, 0.0)
+	obs.add_child(ocol)
+	holder.add_child(obs)
+	await physics_frame
+	await process_frame
+
+	obs.call("smash")
+	obs.call("_on_respawn_timeout")
+	_check(bool(obs.get("_intact")),
+			"DestructibleObstacle respawns cleanly on layer-1 Ground StaticBody3D")
+
+	# Now overlap a bike and confirm deferral sets 2s, then re-smash resets wait_time to 60s
+	var blocker := StaticBody3D.new()
+	blocker.add_to_group("bike")
+	blocker.collision_layer = 1
+	var bcol := CollisionShape3D.new()
+	var bbox := BoxShape3D.new()
+	bbox.size = Vector3(1.5, 1.5, 1.5)
+	bcol.shape = bbox
+	blocker.add_child(bcol)
+	blocker.position = Vector3(0.0, 0.5, 0.0)
+	holder.add_child(blocker)
+	await physics_frame
+	obs.call("smash")
+	obs.call("_on_respawn_timeout")
+	var rt := obs.get("_respawn_timer") as Timer
+	_check(not bool(obs.get("_intact")) and rt != null and is_equal_approx(rt.wait_time, 2.0),
+			"DestructibleObstacle defers respawn to 2.0s when a bike overlaps")
+	blocker.queue_free()
+	await physics_frame
+	obs.set("_intact", true)
+	obs.call("smash")
+	_check(rt != null and is_equal_approx(rt.wait_time, 60.0),
+			"DestructibleObstacle resets wait_time to 60.0s on subsequent smash")
+	holder.queue_free()
+	await process_frame
+
+	# 2. MatchHud Announce full-width span, HitMarker pivot, and narrow Scoreboard top clearance
+	var mh := CanvasLayer.new()
+	mh.set_script(load("res://src/ui/MatchHud.gd"))
+	var sb_panel := Control.new()
+	sb_panel.name = "Scoreboard"
+	mh.add_child(sb_panel)
+	root.add_child(mh)
+	await process_frame
+	var ann := mh.get("_announce_label") as Label
+	var hm := mh.get("_hitmarker") as Label
+	_check(ann != null and is_equal_approx(ann.anchor_left, 0.0) and is_equal_approx(ann.anchor_right, 1.0),
+			"MatchHud Announce spans full viewport width (centered)")
+	_check(hm != null and hm.pivot_offset == Vector2(15.0, 15.0),
+			"MatchHud HitMarker scales around centered pivot (15, 15)")
+	mh.queue_free()
+	await process_frame
+
+	# 3. DeathRace HorizonSkirt clears Ground (no coplanar y=0 z-fighting) & TestRide cones sit at y=0
+	var dr_ps := load("res://scenes/DeathRace.tscn") as PackedScene
+	if dr_ps != null:
+		var dr := dr_ps.instantiate() as Node3D
+		var skirt := dr.get_node_or_null("HorizonSkirt") as MeshInstance3D
+		_check(skirt != null and skirt.position.y + 0.1 <= -0.10,
+				"DeathRace HorizonSkirt top clears Ground y=0.0 (y=%.2f)" % (skirt.position.y + 0.1 if skirt else 0.0))
+		dr.free()
+
+	var tr_ps := load("res://scenes/TestRide.tscn") as PackedScene
+	if tr_ps != null:
+		var tr := tr_ps.instantiate() as Node3D
+		var c0 := tr.get_node_or_null("Cone0") as Node3D
+		var cs0 := tr.get_node_or_null("ConeSlalom0") as Node3D
+		_check(c0 != null and is_equal_approx(c0.position.y, 0.0) and cs0 != null and is_equal_approx(cs0.position.y, 0.0),
+				"TestRide ring and slalom cones rest on ground y=0.0")
+		tr.free()
+
+	# 4. Offline weapon firing works with zero backend connection (practice_mode=true)
+	var sb := root.get_node("Supabase")
+	var prev_ready := bool(sb.get("is_ready"))
+	var prev_mock := bool(sb.get("use_mock"))
+	sb.set("is_ready", false)
+	sb.set("use_mock", false)
+	var off_holder := Node3D.new()
+	off_holder.name = "OfflineFireHolder"
+	root.add_child(off_holder)
+	var off_bike := Node3D.new()
+	off_bike.position = Vector3(0.0, 0.5, 0.0)
+	off_holder.add_child(off_bike)
+	var off_combat := Node3D.new()
+	off_combat.set_script(load("res://src/game/CombatController.gd"))
+	off_combat.set("practice_mode", true)
+	off_bike.add_child(off_combat)
+	var off_cannons := Node3D.new()
+	off_cannons.set_script(load("res://src/game/SideCannons.gd"))
+	off_combat.add_child(off_cannons)
+	off_cannons.call("setup", off_bike, "offline-rider", Callable(), Color.ORANGE, "bike")
+	var off_tokens: Array[String] = []
+	off_cannons.connect("fired", func(tok: String) -> void: off_tokens.append(tok))
+	off_cannons.call("fire")
+	await process_frame
+	_check(off_tokens.size() == 1 and off_tokens[0].begins_with("offline-shot-"),
+			"Practice weapons fire offline without backend connection (%s)" % str(off_tokens))
+	off_holder.queue_free()
+	await process_frame
+	sb.set("is_ready", prev_ready)
+	sb.set("use_mock", prev_mock)
+
+	# 5. Offline Solo Arena flag & MainMenu offline/install controls
+	var net_gd := load("res://src/game/ArenaNet.gd") as GDScript
+	net_gd.set("solo_offline", true)
+	var arena_ps := load("res://scenes/Arena.tscn") as PackedScene
+	if arena_ps != null:
+		var arena := arena_ps.instantiate() as Node3D
+		root.add_child(arena)
+		await process_frame
+		var abike_cc := arena.get_node_or_null("KiepieBike/CombatController")
+		_check(not bool(net_gd.get("solo_offline")) and abike_cc != null and bool(abike_cc.get("practice_mode")),
+				"ArenaNet.solo_offline enables offline practice_mode in Arena and resets flag")
+		arena.queue_free()
+		await process_frame
+
+	var mm_ps := load("res://scenes/MainMenu.tscn") as PackedScene
+	if mm_ps != null:
+		var mm := mm_ps.instantiate() as Control
+		root.add_child(mm)
+		await process_frame
+		var btn_solo := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/BtnSoloArena") as Button
+		var btn_inst := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/BtnInstall") as Button
+		_check(btn_solo != null and btn_solo.focus_mode == Control.FOCUS_ALL and btn_solo.visible,
+				"MainMenu exposes BtnSoloArena for offline Battle Royale play")
+		_check(btn_inst != null and btn_inst.focus_mode == Control.FOCUS_ALL and not btn_inst.visible,
+				"MainMenu BtnInstall exists with FOCUS_ALL and starts hidden outside Web")
+		mm.queue_free()
+		await process_frame

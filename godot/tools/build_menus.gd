@@ -306,11 +306,26 @@ func _build_main() -> void:
 	vbox.add_child(vehicle_row)
 
 	var pay_status := _label("PayStatus", "", 12, GOLD)
+	pay_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pay_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pay_status.visible = false
 	vbox.add_child(pay_status)
-	vbox.add_child(_button("BtnSupport", "SUPPORT · UNLOCK RIDES"))
-	vbox.add_child(_button("BtnDonate", "DONATE TO DEVELOPMENT", Color(0.55, 0.60, 0.70)))
+	var btn_support := _button("BtnSupport", "SUPPORT · UNLOCK RIDES")
+	btn_support.visible = false
+	vbox.add_child(btn_support)
+	var btn_donate := _button("BtnDonate", "DONATE TO DEVELOPMENT", Color(0.55, 0.60, 0.70))
+	btn_donate.visible = false
+	vbox.add_child(btn_donate)
+
+	var btn_install := _button("BtnInstall", "INSTALL FOR OFFLINE PLAY", Color(0.32, 0.72, 1.0))
+	btn_install.clip_text = true
+	btn_install.visible = false
+	vbox.add_child(btn_install)
 
 	vbox.add_child(_button("BtnPractice", "PRACTICE (FREE RIDE)"))
+	var btn_solo_arena := _button("BtnSoloArena", "SOLO ARENA (OFFLINE)", Color(0.28, 0.78, 0.56))
+	btn_solo_arena.clip_text = true
+	vbox.add_child(btn_solo_arena)
 	vbox.add_child(_button("BtnCreate", "CREATE LOBBY"))
 	vbox.add_child(_button("BtnJoinAuto", "JOIN AUTO"))
 
@@ -329,6 +344,11 @@ func _build_main() -> void:
 	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	footer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(footer)
+
+	var main_pad := Control.new()
+	main_pad.name = "BottomPad"
+	main_pad.custom_minimum_size = Vector2(0.0, 52.0)
+	scroll_box.add_child(main_pad)
 
 	_save(root, OUT_MAIN)
 
@@ -502,7 +522,13 @@ func _verify() -> void:
 					"SafeMargin/Scroll/ScrollBox/Card/VBox/ModeRow/BtnModeBattleRoyale",
 					"SafeMargin/Scroll/ScrollBox/Card/VBox/ModeRow/BtnModeDeathRace",
 					"SafeMargin/Scroll/ScrollBox/Card/VBox/VehicleRow/VehicleSelect",
-					"SafeMargin/Scroll/ScrollBox/Card/VBox/BtnPractice", "SafeMargin/Scroll/ScrollBox/Card/VBox/BtnCreate",
+					"SafeMargin/Scroll/ScrollBox/Card/VBox/PayStatus",
+					"SafeMargin/Scroll/ScrollBox/Card/VBox/BtnSupport",
+					"SafeMargin/Scroll/ScrollBox/Card/VBox/BtnDonate",
+					"SafeMargin/Scroll/ScrollBox/Card/VBox/BtnInstall",
+					"SafeMargin/Scroll/ScrollBox/Card/VBox/BtnPractice",
+					"SafeMargin/Scroll/ScrollBox/Card/VBox/BtnSoloArena",
+					"SafeMargin/Scroll/ScrollBox/Card/VBox/BtnCreate",
 					"SafeMargin/Scroll/ScrollBox/Card/VBox/BtnJoinAuto", "SafeMargin/Scroll/ScrollBox/Card/VBox/JoinRow/BtnJoinCode",
 					"SafeMargin/Scroll/ScrollBox/Card/VBox/BtnSettings"],
 		},

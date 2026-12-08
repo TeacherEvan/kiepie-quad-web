@@ -16,15 +16,19 @@
   .card.sel { border-color:#f0c964; box-shadow:0 0 0 1px #f0c96455; }
   .card h2 { margin:0; font-size:16px; }
   .price { color:#f0c964; font-weight:600; margin-top:4px; font-size:15px; }
-  .currow button { background:#151b2b; border:1px solid #2a3350; color:#e8e6df; border-radius:8px; padding:8px 14px; font-size:14px; cursor:pointer; }
+  .currow { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .currow button { background:#151b2b; border:1px solid #2a3350; color:#e8e6df; border-radius:8px; padding:10px 16px; min-height:44px; font-size:14px; cursor:pointer; }
   .currow button.sel { border-color:#f0c964; color:#f0c964; font-weight:700; }
-  input { width:100%; box-sizing:border-box; background:#0d1320; border:1px solid #2a3350; color:#e8e6df; border-radius:8px; padding:10px 12px; font-size:15px; margin:14px 0 4px; }
-  .go { width:100%; background:#f0c964; color:#141414; font-weight:800; border:0; border-radius:10px; padding:13px; font-size:16px; margin-top:16px; cursor:pointer; }
+  input { width:100%; box-sizing:border-box; background:#0d1320; border:1px solid #2a3350; color:#e8e6df; border-radius:8px; padding:10px 12px; min-height:44px; font-size:15px; margin:14px 0 4px; }
+  .go { width:100%; background:#f0c964; color:#141414; font-weight:800; border:0; border-radius:10px; padding:13px; min-height:44px; font-size:16px; margin-top:16px; cursor:pointer; }
   .go[disabled] { opacity:.45; cursor:default; }
   .don { margin-top:26px; border-top:1px solid #232b44; padding-top:16px; }
   .don a.btn { display:block; text-align:center; border:1px solid #2a3350; border-radius:10px; padding:11px; margin:8px 0; color:#e8e6df; text-decoration:none; font-weight:600; }
   .err { color:#ef7a7a; font-size:14px; min-height:20px; margin-top:10px; }
-  .fine { color:#69718a; font-size:12px; margin-top:14px; }
+  .fine { color:#9aa3b5; font-size:12px; margin-top:14px; }
+  :focus-visible { outline:2px solid #f0c964; outline-offset:2px; }
+  @media (prefers-reduced-motion: reduce) { * { transition:none !important; animation:none !important; } }
+  @media (forced-colors: active) { .card, .currow button, .go { border:2px solid ButtonText; } }
 </style>
 </head>
 <body>
@@ -57,12 +61,12 @@ var sel = null, cur = null, cfg = null;
 var $ = function (id) { return document.getElementById(id); };
 var isHttps = function (u) { return /^https:\/\//i.test(String(u || '')); };
 
-function heart(it, id) {
+function heart(it, id, idx) {
   var d = document.createElement('div');
   d.className = 'card' + (sel === id ? ' sel' : '');
   d.setAttribute('role', 'radio');
   d.setAttribute('aria-checked', sel === id ? 'true' : 'false');
-  d.tabIndex = 0;
+  d.tabIndex = (sel === id || (!sel && idx === 0)) ? 0 : -1;
   var h = document.createElement('h2'); h.textContent = it.label; d.appendChild(h);
   var box = document.createElement('div'); box.className = 'price';
   var parts = [];
@@ -74,13 +78,26 @@ function heart(it, id) {
   d.appendChild(box);
   var go = function () { sel = id; $('go').disabled = false; render(); };
   d.addEventListener('click', go);
-  d.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+  d.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      var keys = Object.keys(cfg.products);
+      var step = (e.key === 'ArrowDown' || e.key === 'ArrowRight') ? 1 : -1;
+      var nextIdx = (idx + step + keys.length) % keys.length;
+      sel = keys[nextIdx];
+      $('go').disabled = false;
+      render();
+      var next = $('products').children[nextIdx];
+      if (next && typeof next.focus === 'function') next.focus();
+    }
+  });
   return d;
 }
 
 function render() {
   var box = $('products'); box.textContent = '';
-  Object.keys(cfg.products).forEach(function (id) { box.appendChild(heart(cfg.products[id], id)); });
+  Object.keys(cfg.products).forEach(function (id, idx) { box.appendChild(heart(cfg.products[id], id, idx)); });
   var cr = $('currow'); cr.textContent = '';
   if (sel) {
     cr.hidden = false;

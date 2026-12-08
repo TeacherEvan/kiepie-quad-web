@@ -560,24 +560,30 @@ func fire() -> void:
 
 	var meteor_target := compute_meteor_target() if active_weapon == "meteor" else Vector3.ZERO
 
-	var gen := _fire_gen
-	var res: Dictionary = await Match.issue_shot()
-	if gen != _fire_gen or not is_inside_tree() or not is_instance_valid(owner_node) or not owner_node.visible:
-		return
 	var combat := get_parent()
-	if combat != null and "alive" in combat and not bool(combat.get("alive")):
-		return
 	var practice := combat != null and "practice_mode" in combat and bool(combat.get("practice_mode"))
-	if not practice and not Match.is_playing():
-		return
-	var token := str(res.get("token", ""))
-	if token == "":
-		push_warning("SideCannons: backend issued no shot token")
-		_cooldowns[active_weapon] = 0.25
-		if current_weapon == active_weapon:
-			_cooldown = 0.25
-		_emit_reload_status(true)
-		return
+	var token := ""
+	if practice:
+		token = "offline-shot-%d" % Time.get_ticks_usec()
+	else:
+		var gen := _fire_gen
+		var res: Dictionary = await Match.issue_shot()
+		if gen != _fire_gen or not is_inside_tree() or not is_instance_valid(owner_node) or not owner_node.visible:
+			return
+		combat = get_parent()
+		if combat != null and "alive" in combat and not bool(combat.get("alive")):
+			return
+		practice = combat != null and "practice_mode" in combat and bool(combat.get("practice_mode"))
+		if not practice and not Match.is_playing():
+			return
+		token = str(res.get("token", ""))
+		if token == "":
+			push_warning("SideCannons: backend issued no shot token")
+			_cooldowns[active_weapon] = 0.25
+			if current_weapon == active_weapon:
+				_cooldown = 0.25
+			_emit_reload_status(true)
+			return
 	var fx_parent := _resolve_fx_parent()
 	if fx_parent == null:
 		return

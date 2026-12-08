@@ -107,7 +107,7 @@ func _initialize() -> void:
 	skirt_mat.roughness = 0.98
 	skirt_box.material = skirt_mat
 	skirt.mesh = skirt_box
-	skirt.position = Vector3(0.0, -0.10, 0.0)
+	skirt.position = Vector3(0.0, -0.22, 0.0)
 	root.add_child(skirt)
 
 	# ---------------- circuit track surface ribbon, turns, barriers & pit stop lane
@@ -832,8 +832,8 @@ func _build_circuit(root: Node, pts: Array[Vector2]) -> void:
 	track.add_child(pit_lines_mi)
 
 	for apron_spec in [
-		["LoopApron0", Vector3(22.0, 0.015, -78.0), Vector3(42.0, 0.03, 18.0)],
-		["LoopApron1", Vector3(-22.0, 0.015, 78.0), Vector3(42.0, 0.03, 18.0)],
+		["LoopApron0", Vector3(22.0, 0.005, -78.0), Vector3(42.0, 0.03, 18.0)],
+		["LoopApron1", Vector3(-22.0, 0.005, 78.0), Vector3(42.0, 0.03, 18.0)],
 	]:
 		var ami := MeshInstance3D.new()
 		ami.name = str(apron_spec[0])
