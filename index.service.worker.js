@@ -4,7 +4,7 @@
 // Incrementing CACHE_VERSION will kick off the install event and force
 // previously cached resources to be updated from the network.
 /** @type {string} */
-const CACHE_VERSION = '1796560856|7569888|c93001d397da';
+const CACHE_VERSION = '1796709403|6882635|a980c995e1b1';
 /** @type {string} */
 const CACHE_PREFIX = 'KiepieBike-sw-cache-';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
@@ -23,11 +23,25 @@ const CACHED_FILES = ["index.html","index.js","index.offline.html","index.audio.
 const CACHABLE_FILES = ["index.pck"];
 const FULL_CACHE = CACHED_FILES.concat(CACHABLE_FILES);
 
+const OFFLINE_EXTRAS = ['index.manifest.json', 'index.png', 'favicon.ico'];
 self.addEventListener('install', (event) => {
 	event.waitUntil(Promise.all([
-		caches.open(CACHE_NAME).then((cache) => cache.addAll(CACHED_FILES)),
+		caches.open(CACHE_NAME).then((cache) => cache.addAll(FULL_CACHE).then(() =>
+			Promise.allSettled(OFFLINE_EXTRAS.map((u) => cache.add(u))))),
 		caches.open(ENGINE_CACHE).then((cache) => cache.match('index.wasm').then((hit) => hit ? undefined : cache.add('index.wasm'))),
 	]).then(() => self.skipWaiting()));
+});
+self.addEventListener('message', (event) => {
+	if (!event.data || event.data.type !== 'WARM_OFFLINE') return;
+	event.waitUntil(Promise.all([
+		caches.open(CACHE_NAME).then((cache) => cache.addAll(FULL_CACHE).then(() =>
+			Promise.allSettled(OFFLINE_EXTRAS.map((u) => cache.add(u))))),
+		caches.open(ENGINE_CACHE).then((cache) => cache.match('index.wasm').then((hit) => hit ? undefined : cache.add('index.wasm'))),
+	]).then(() => {
+		if (event.ports && event.ports[0]) event.ports[0].postMessage({ ok: true });
+	}).catch(() => {
+		if (event.ports && event.ports[0]) event.ports[0].postMessage({ ok: false });
+	}));
 });
 
 self.addEventListener('activate', (event) => {
@@ -130,7 +144,8 @@ self.addEventListener(
 			return;
 		}
 		const isEngine = ENGINE_FILES.includes(local);
-		const isCachable = FULL_CACHE.some((v) => v === local) || (isNavigate && local === '');
+		const isExtra = local === 'index.png' || local === 'favicon.ico' || local === 'index.manifest.json';
+		const isCachable = FULL_CACHE.some((v) => v === local) || isExtra || (isNavigate && local === '');
 		const networkFirst = isNavigate || local === '' || local === 'index.html' || local === 'index.js' || local === 'index.manifest.json';
 		if (isNavigate || isCachable || isEngine) {
 			event.respondWith((async () => {
@@ -146,9 +161,12 @@ self.addEventListener(
 							new Promise((_, rej) => { tid = setTimeout(() => rej(new Error('sw-timeout')), 2500); }),
 						]);
 					} catch (e) {
-						let cached = await cache.match(event.request);
+						let cached = await cache.match(event.request, { ignoreSearch: true });
+						if (cached == null && local !== '') {
+							cached = await cache.match(local, { ignoreSearch: true });
+						}
 						if (cached == null && isNavigate) {
-							cached = await cache.match('index.html');
+							cached = await cache.match('index.html', { ignoreSearch: true });
 						}
 						if (cached != null) {
 							return ENSURE_CROSSORIGIN_ISOLATION_HEADERS ? ensureCrossOriginIsolationHeaders(cached) : cached;
@@ -168,7 +186,10 @@ self.addEventListener(
 					}
 				}
 				// Cache-First for immutable ENGINE_CACHE (index.wasm) and content-hashed CACHE_NAME (index.pck)
-				let cached = await cache.match(event.request);
+				let cached = await cache.match(event.request, { ignoreSearch: true });
+				if (cached == null && local !== '') {
+					cached = await cache.match(local, { ignoreSearch: true });
+				}
 				if (cached != null) {
 					if (ENSURE_CROSSORIGIN_ISOLATION_HEADERS) {
 						cached = ensureCrossOriginIsolationHeaders(cached);
