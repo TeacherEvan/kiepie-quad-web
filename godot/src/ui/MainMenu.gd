@@ -44,9 +44,37 @@ static var selected_game_mode := "battle_royale"
 @onready var _pay_status: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/PayStatus")
 @onready var _btn_support: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/BtnSupport")
 @onready var _btn_donate: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/BtnDonate")
+@onready var _fire_backdrop: ColorRect = get_node_or_null("FireBackdrop")
+@onready var _fire_veil: ColorRect = get_node_or_null("FireVeil")
+@onready var _scroll_box: BoxContainer = get_node_or_null("SafeMargin/Scroll/ScrollBox")
+@onready var _bottom_pad: Control = get_node_or_null("SafeMargin/Scroll/ScrollBox/BottomPad")
+@onready var _showcase_card: PanelContainer = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard")
+@onready var _stage_frame: PanelContainer = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/StageFrame")
+@onready var _preview_stage: SubViewportContainer = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/StageFrame/PreviewViewportContainer")
+@onready var _btn_prev: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/HeaderRow/BtnPreviewPrev")
+@onready var _btn_next: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/HeaderRow/BtnPreviewNext")
+@onready var _veh_name: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/HeaderRow/TitleBox/VehicleName")
+@onready var _veh_role: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/HeaderRow/TitleBox/VehicleRole")
+@onready var _status_badge: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/StageFrame/StageOverlay/StatusBadge")
+@onready var _drag_hint: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/StageFrame/StageOverlay/DragHint")
+@onready var _rate_bar: ProgressBar = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/StatsRow/RateStat/RateBar")
+@onready var _impact_bar: ProgressBar = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/StatsRow/ImpactStat/ImpactBar")
+@onready var _accuracy_bar: ProgressBar = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/StatsRow/AccuracyStat/AccuracyBar")
+@onready var _slot_primary: PanelContainer = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/AbilitiesBox/SlotPrimary")
+@onready var _slot_primary_title: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/AbilitiesBox/SlotPrimary/VBox/Title")
+@onready var _slot_primary_desc: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/AbilitiesBox/SlotPrimary/VBox/Desc")
+@onready var _slot_heavy: PanelContainer = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/AbilitiesBox/SlotHeavy")
+@onready var _slot_heavy_title: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/AbilitiesBox/SlotHeavy/VBox/Title")
+@onready var _slot_heavy_desc: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/AbilitiesBox/SlotHeavy/VBox/Desc")
+@onready var _slot_special: PanelContainer = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/AbilitiesBox/SlotSpecial")
+@onready var _slot_special_title: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/AbilitiesBox/SlotSpecial/VBox/Title")
+@onready var _slot_special_desc: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/AbilitiesBox/SlotSpecial/VBox/Desc")
+@onready var _ability_passive: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/AbilitiesBox/AbilityPassive")
+@onready var _btn_preview_action: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/BtnPreviewAction")
 
 var _busy := false
 var _card_style: StyleBoxFlat = null
+var _showcase_card_style: StyleBoxFlat = null
 var _pill_cache: Dictionary = {}
 var _pay_cfg: Dictionary = {}
 var _pay_refs: Dictionary = {}
@@ -58,6 +86,13 @@ var _pay_state: int = PayState.IDLE
 var _initial_saved_vehicle: String = "auto"
 var _pwa_poll_td := 0.0
 var _pwa_polls := 0
+var _preview_vehicle: StringName = VehicleRegistry.VEHICLE_BIKE
+var _preview_is_auto := false
+var _fire_time := 2.4
+var _fire_accent := UI.ACCENT
+var _goal_fire_accent := UI.ACCENT
+var _stat_cur := {"rate": 80.0, "impact": 64.0, "accuracy": 68.0}
+var _stat_goal := {"rate": 80.0, "impact": 64.0, "accuracy": 68.0}
 
 
 func _ready() -> void:
@@ -88,9 +123,20 @@ func _ready() -> void:
 				var keep_idx := VEHICLE_IDS.find(keep_v)
 				_vehicle_select.selected = keep_idx if keep_idx >= 0 else 0
 				_set_status(_pay_locked_message(vid), COL_INFO)
+				_show_vehicle_preview(StringName(vid), false)
 				_pay_open_checkout(str(PRODUCT_BY_VEHICLE.get(vid, "")))
 				return
-			Settings.set_value("gameplay", "vehicle", vid))
+			Settings.set_value("gameplay", "vehicle", vid)
+			_sync_vehicle_preview_from_selection(vid))
+	if _btn_prev != null:
+		_btn_prev.pressed.connect(func() -> void: _cycle_preview(-1))
+	if _btn_next != null:
+		_btn_next.pressed.connect(func() -> void: _cycle_preview(1))
+	if _btn_preview_action != null:
+		_btn_preview_action.pressed.connect(_on_preview_unlock)
+	for fire_rect in [_fire_backdrop, _fire_veil]:
+		if fire_rect != null and fire_rect.material is ShaderMaterial:
+			fire_rect.material = (fire_rect.material as ShaderMaterial).duplicate()
 	_btn_practice.pressed.connect(_on_practice)
 	if _btn_solo_arena != null:
 		_btn_solo_arena.pressed.connect(_on_solo_arena)
@@ -122,6 +168,8 @@ func _ready() -> void:
 		_btn_retry.pressed.connect(_on_retry)
 	_code.text_submitted.connect(_on_join_code)
 	_sync_mode_ui()
+	_sync_vehicle_preview_from_selection(_initial_saved_vehicle)
+	_sync_fire_uniforms(0.0)
 	MOBILE_INPUT.attach(_code, {
 		"title": "ROOM CODE",
 		"placeholder": "ROOM CODE",
@@ -185,26 +233,54 @@ func _apply_safe_area(margin: MarginContainer) -> void:
 	_apply_responsive_layout(vp, margin)
 
 
-func _apply_responsive_layout(vp: Vector2, _margin: MarginContainer = null) -> void:
+func _apply_responsive_layout(vp: Vector2, margin: MarginContainer = null) -> void:
 	var short := vp.y <= 480.0
 	var very_short := vp.y <= 420.0
 	var narrow := vp.x <= 480.0
+	var two_col := vp.x >= 780.0
+
+	if margin != null and vp.x > 1320.0:
+		var extra_lr := int((vp.x - 1240.0) * 0.5)
+		margin.set("theme_override_constants/margin_left", extra_lr)
+		margin.set("theme_override_constants/margin_right", extra_lr)
+
+	if _scroll_box != null:
+		_scroll_box.vertical = not two_col
+		_scroll_box.add_theme_constant_override("separation", 18 if two_col else (10 if short else 14))
+	if _bottom_pad != null:
+		_bottom_pad.visible = not two_col
+
+	if _showcase_card != null:
+		_showcase_card.size_flags_stretch_ratio = 1.12 if two_col else 1.0
+		if _showcase_card_style == null:
+			var sps := _showcase_card.get_theme_stylebox("panel")
+			if sps is StyleBoxFlat:
+				_showcase_card_style = (sps as StyleBoxFlat).duplicate() as StyleBoxFlat
+				_showcase_card.add_theme_stylebox_override("panel", _showcase_card_style)
+		if _showcase_card_style != null:
+			_showcase_card_style.content_margin_left = 12.0 if narrow else 18.0
+			_showcase_card_style.content_margin_right = 12.0 if narrow else 18.0
+			_showcase_card_style.content_margin_top = 10.0 if very_short else (12.0 if short else 16.0)
+			_showcase_card_style.content_margin_bottom = 10.0 if very_short else (12.0 if short else 16.0)
+	if _stage_frame != null:
+		_stage_frame.custom_minimum_size.y = 148.0 if very_short else (164.0 if short else (244.0 if two_col else 182.0))
 
 	var card := get_node_or_null("SafeMargin/Scroll/ScrollBox/Card") as PanelContainer
 	if card != null:
+		card.size_flags_stretch_ratio = 1.0
 		if _card_style == null:
 			var ps := card.get_theme_stylebox("panel")
 			if ps is StyleBoxFlat:
 				_card_style = (ps as StyleBoxFlat).duplicate() as StyleBoxFlat
 				card.add_theme_stylebox_override("panel", _card_style)
 		if _card_style != null:
-			_card_style.content_margin_left = 14.0 if narrow else 28.0
-			_card_style.content_margin_right = 14.0 if narrow else 28.0
-			_card_style.content_margin_top = 8.0 if very_short else (12.0 if short else 22.0)
-			_card_style.content_margin_bottom = 8.0 if very_short else (12.0 if short else 22.0)
+			_card_style.content_margin_left = 14.0 if narrow else 24.0
+			_card_style.content_margin_right = 14.0 if narrow else 24.0
+			_card_style.content_margin_top = 8.0 if very_short else (12.0 if short else 18.0)
+			_card_style.content_margin_bottom = 8.0 if very_short else (12.0 if short else 18.0)
 	var vbox := get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox") as VBoxContainer
 	if vbox != null:
-		vbox.add_theme_constant_override("separation", 6 if very_short else (8 if short else 12))
+		vbox.add_theme_constant_override("separation", 6 if very_short else (8 if short else (10 if two_col else 12)))
 	var subtitle := get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/Subtitle") as Control
 	if subtitle != null:
 		subtitle.visible = not short
@@ -215,11 +291,14 @@ func _apply_responsive_layout(vp: Vector2, _margin: MarginContainer = null) -> v
 	if title != null and title.label_settings != null:
 		title.label_settings.font_size = 22 if very_short else (26 if short else (30 if narrow else 38))
 	if _status != null:
-		_status.custom_minimum_size.y = 24.0 if very_short else (28.0 if short else 44.0)
-	var btn_h := 44.0 if short else 52.0
-	for btn in [_btn_mode_br, _btn_mode_dr, _vehicle_select, _btn_retry, _btn_support, _btn_donate, _btn_install, _btn_practice, _btn_solo_arena, _btn_create, _btn_join_auto, _btn_join_code, _btn_settings]:
+		_status.custom_minimum_size.y = 24.0 if very_short else (28.0 if short else 36.0)
+	var btn_h := 44.0 if short else (46.0 if (two_col and vp.y <= 760.0) else 52.0)
+	for btn in [_btn_mode_br, _btn_mode_dr, _vehicle_select, _btn_retry, _btn_support, _btn_donate, _btn_install, _btn_preview_action, _btn_practice, _btn_solo_arena, _btn_create, _btn_join_auto, _btn_join_code, _btn_settings]:
 		if btn != null:
 			btn.custom_minimum_size.y = btn_h
+	for nav_btn in [_btn_prev, _btn_next]:
+		if nav_btn != null:
+			nav_btn.custom_minimum_size = Vector2(44.0, 44.0)
 	if _btn_join_code != null:
 		_btn_join_code.custom_minimum_size.x = 84.0 if narrow else 120.0
 	if _code != null:
@@ -528,6 +607,8 @@ func _pay_install_js() -> void:
 
 
 func _process(delta: float) -> void:
+	_sync_fire_uniforms(delta)
+	_sync_stat_bars(delta)
 	if not OS.has_feature("web") or not Engine.has_singleton("JavaScriptBridge"):
 		return
 	if _pwa_polls < 20:
@@ -610,6 +691,7 @@ func _pay_handle_result(res: String) -> void:
 				_set_status("Unlocked %s - thank you!" % label, COL_OK)
 				break
 	_pay_update_ui()
+	_sync_vehicle_preview_from_selection(str(Settings.get_value("gameplay", "vehicle", "auto")))
 
 
 ## Debug seam for headless assertions.
@@ -676,3 +758,155 @@ func _pay_update_ui() -> void:
 		_pay_status.text = "SUPPORTER RIDES %d/%d · ALL UNLOCKED - thank you" % [have, total]
 	else:
 		_pay_status.text = "SUPPORTER RIDES %d/%d UNLOCKED" % [have, total]
+	_refresh_preview_lock_state()
+
+
+# --------------------------------------------------------------- showcase ---
+
+func _sync_vehicle_preview_from_selection(vid: String) -> void:
+	var clean := VehicleRegistry.sanitize_preference(vid)
+	if clean == "":
+		var uid := ""
+		if typeof(Supabase) != TYPE_NIL and Supabase != null and "user_id" in Supabase:
+			uid = str(Supabase.user_id)
+		var dealt := VehicleRegistry.for_player(uid if uid != "" else "anonymous")
+		_show_vehicle_preview(dealt, true)
+	else:
+		_show_vehicle_preview(StringName(clean), false)
+
+
+func _cycle_preview(step: int) -> void:
+	Sfx.play_ui("ui_click")
+	var order := VehicleRegistry.preview_order()
+	if order.is_empty():
+		return
+	var idx := order.find(_preview_vehicle)
+	if idx < 0:
+		idx = 0
+	var next_veh: StringName = order[posmod(idx + step, order.size())]
+	var vid := String(next_veh)
+	if _pay_allow_vehicle(vid):
+		Settings.set_value("gameplay", "vehicle", vid)
+		if _vehicle_select != null:
+			var sel_idx := VEHICLE_IDS.find(vid)
+			if sel_idx >= 0:
+				_vehicle_select.selected = sel_idx
+		_show_vehicle_preview(next_veh, false)
+	else:
+		# Allow inspecting locked supporter rides & reading their abilities without
+		# mutating Settings or immediately hijacking the page into checkout.
+		_show_vehicle_preview(next_veh, false)
+
+
+func _on_preview_unlock() -> void:
+	Sfx.play_ui("ui_click")
+	var vid := String(_preview_vehicle)
+	_pay_open_checkout(str(PRODUCT_BY_VEHICLE.get(vid, "")))
+
+
+func _show_vehicle_preview(vehicle: StringName, is_auto: bool) -> void:
+	_preview_vehicle = vehicle
+	_preview_is_auto = is_auto
+	var info := VehicleRegistry.showcase_info(vehicle)
+	var accent := Color(info.get("accent", UI.ACCENT))
+	_goal_fire_accent = accent
+
+	if _veh_name != null:
+		_veh_name.text = str(info.get("name", "KIEPIE QUAD"))
+		_veh_name.add_theme_color_override("font_color", UI.GOLD)
+	if _veh_role != null:
+		_veh_role.text = str(info.get("role", ""))
+	if _slot_primary_title != null:
+		_slot_primary_title.text = "[1] " + str(info.get("primary_name", ""))
+	if _slot_primary_desc != null:
+		_slot_primary_desc.text = str(info.get("primary_desc", ""))
+	if _slot_heavy_title != null:
+		_slot_heavy_title.text = "[2] " + str(info.get("heavy_name", ""))
+	if _slot_heavy_desc != null:
+		_slot_heavy_desc.text = str(info.get("heavy_desc", ""))
+	if _slot_special_title != null:
+		_slot_special_title.text = "[3] " + str(info.get("special_name", ""))
+	if _slot_special_desc != null:
+		_slot_special_desc.text = str(info.get("special_desc", ""))
+	if _ability_passive != null:
+		_ability_passive.text = "TRAIT: " + str(info.get("passive", ""))
+
+	for slot_panel in [_slot_primary, _slot_heavy, _slot_special]:
+		if slot_panel != null:
+			slot_panel.add_theme_stylebox_override("panel", UI.ability_chip(accent))
+	for bar in [_rate_bar, _impact_bar, _accuracy_bar]:
+		if bar != null:
+			bar.add_theme_stylebox_override("fill", UI.bar_fill(accent))
+
+	var stats: Dictionary = info.get("stats", {})
+	_stat_goal["rate"] = float(stats.get("rate", 0.75)) * 100.0
+	_stat_goal["impact"] = float(stats.get("impact", 0.65)) * 100.0
+	_stat_goal["accuracy"] = float(stats.get("accuracy", 0.70)) * 100.0
+	if Settings.reduced_motion():
+		_stat_cur["rate"] = _stat_goal["rate"]
+		_stat_cur["impact"] = _stat_goal["impact"]
+		_stat_cur["accuracy"] = _stat_goal["accuracy"]
+		_fire_accent = _goal_fire_accent
+		_apply_stat_bars()
+
+	_refresh_preview_lock_state()
+	if _preview_stage != null and _preview_stage.has_method("show_vehicle"):
+		_preview_stage.call("show_vehicle", vehicle, accent)
+
+
+func _refresh_preview_lock_state() -> void:
+	var vid := String(_preview_vehicle)
+	var locked := not _pay_allow_vehicle(vid)
+	var info := VehicleRegistry.showcase_info(_preview_vehicle)
+	if _status_badge != null:
+		if locked:
+			_status_badge.text = "SUPPORTER UNLOCK"
+			_status_badge.add_theme_color_override("font_color", UI.WARN)
+		elif _preview_is_auto:
+			_status_badge.text = "AUTO DEAL · PREVIEW"
+			_status_badge.add_theme_color_override("font_color", UI.INFO)
+		else:
+			_status_badge.text = "SELECTED RIDE"
+			_status_badge.add_theme_color_override("font_color", UI.OK)
+	if _btn_preview_action != null:
+		_btn_preview_action.visible = locked
+		if locked:
+			_btn_preview_action.text = "UNLOCK " + str(info.get("name", vid))
+
+
+func _sync_fire_uniforms(delta: float) -> void:
+	var dt := clampf(delta, 0.0, 0.1)
+	var reduced := Settings.reduced_motion()
+	var motion := 0.0 if reduced else 0.35
+	if reduced:
+		_fire_time = 2.4
+		_fire_accent = _goal_fire_accent
+	else:
+		_fire_time += dt
+		_fire_accent = _fire_accent.lerp(_goal_fire_accent, 1.0 - exp(-6.5 * dt))
+	if _drag_hint != null:
+		_drag_hint.text = "DRAG TO ROTATE" if reduced else "DRAG TO SPIN"
+	for fire_rect in [_fire_backdrop, _fire_veil]:
+		if fire_rect != null and fire_rect.material is ShaderMaterial:
+			var sm := fire_rect.material as ShaderMaterial
+			sm.set_shader_parameter("u_time", _fire_time)
+			sm.set_shader_parameter("u_motion", motion)
+			sm.set_shader_parameter("u_accent_tint", Color(_fire_accent.r, _fire_accent.g, _fire_accent.b, 1.0))
+
+
+func _sync_stat_bars(delta: float) -> void:
+	var dt := clampf(delta, 0.0, 0.1)
+	var reduced := Settings.reduced_motion()
+	var alpha := 1.0 if reduced else (1.0 - exp(-10.0 * dt))
+	for k in ["rate", "impact", "accuracy"]:
+		_stat_cur[k] = lerpf(float(_stat_cur[k]), float(_stat_goal[k]), alpha)
+	_apply_stat_bars()
+
+
+func _apply_stat_bars() -> void:
+	if _rate_bar != null:
+		_rate_bar.value = float(_stat_cur["rate"])
+	if _impact_bar != null:
+		_impact_bar.value = float(_stat_cur["impact"])
+	if _accuracy_bar != null:
+		_accuracy_bar.value = float(_stat_cur["accuracy"])

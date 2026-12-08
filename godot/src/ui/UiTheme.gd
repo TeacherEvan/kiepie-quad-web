@@ -66,6 +66,56 @@ static func button_style(bg: Color, border: Color, corner: int = 13) -> StyleBox
 	return chip(bg, border, corner)
 
 
+## Smoked-obsidian translucent glass card so background fire glows softly behind UI.
+static func glass_card(border: Color = Color(1.0, 0.72, 0.30, 0.34), radius: int = 18) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = Color(0.052, 0.064, 0.092, 0.80)
+	s.border_color = border
+	s.border_width_top = 2
+	s.border_width_left = 1
+	s.border_width_right = 1
+	s.border_width_bottom = 2
+	s.corner_radius_top_left = radius
+	s.corner_radius_top_right = radius
+	s.corner_radius_bottom_left = radius
+	s.corner_radius_bottom_right = radius
+	s.corner_detail = 8
+	s.anti_aliasing = true
+	s.content_margin_left = 20.0
+	s.content_margin_right = 20.0
+	s.content_margin_top = 18.0
+	s.content_margin_bottom = 18.0
+	s.shadow_color = Color(0.0, 0.0, 0.0, 0.62)
+	s.shadow_size = 16
+	s.shadow_offset = Vector2(0.0, 6.0)
+	return s
+
+
+## Vehicle ability chip with a 3px left accent stripe.
+static func ability_chip(accent: Color) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = Color(0.072, 0.086, 0.120, 0.78)
+	s.border_color = Color(accent.r, accent.g, accent.b, 0.58)
+	s.border_width_left = 3
+	s.border_width_top = 1
+	s.border_width_right = 1
+	s.border_width_bottom = 1
+	s.corner_radius_top_left = 10
+	s.corner_radius_top_right = 10
+	s.corner_radius_bottom_left = 10
+	s.corner_radius_bottom_right = 10
+	s.corner_detail = 8
+	s.anti_aliasing = true
+	s.content_margin_left = 10.0
+	s.content_margin_right = 10.0
+	s.content_margin_top = 6.0
+	s.content_margin_bottom = 6.0
+	s.shadow_color = Color(0.0, 0.0, 0.0, 0.35)
+	s.shadow_size = 4
+	s.shadow_offset = Vector2(0.0, 2.0)
+	return s
+
+
 ## Rounded track that matches a rounded bar_fill (no square block in a pill).
 static func bar_track() -> StyleBoxFlat:
 	var s := chip(Color(0.02, 0.03, 0.04, 0.85), Color(1.0, 1.0, 1.0, 0.07), 8)

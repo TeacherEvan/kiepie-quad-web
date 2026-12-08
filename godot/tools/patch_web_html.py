@@ -33,6 +33,12 @@ def main() -> int:
     if n != 1:
         print("patch_web_html: could not locate charset meta anchor", file=sys.stderr)
         return 1
+    out = re.sub(
+        r"#canvas:focus\s*\{\s*outline:\s*none;\s*\}",
+        "#canvas:focus {\n\toutline: none;\n\tbox-shadow: inset 0 0 0 1px rgba(255, 122, 26, 0.25);\n}",
+        out,
+        count=1,
+    )
     fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
     tmp = Path(tmp_name)
     try:

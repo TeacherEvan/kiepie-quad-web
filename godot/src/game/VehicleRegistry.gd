@@ -211,3 +211,103 @@ static func is_evan(vehicle: StringName) -> bool:
 
 static func is_lea(vehicle: StringName) -> bool:
 	return vehicle == VEHICLE_LEA
+
+
+static func preview_order() -> Array[StringName]:
+	return [VEHICLE_BIKE, VEHICLE_POGO, VEHICLE_ASTON, VEHICLE_EVAN, VEHICLE_LEA]
+
+
+static func stat_ratios(vehicle: StringName) -> Dictionary:
+	var rate := clampf(0.16 / maxf(cooldown(vehicle), 0.16), 0.35, 1.0)
+	var impact_bonus := 0.28 if vehicle == VEHICLE_LEA else (
+			0.25 if vehicle == VEHICLE_EVAN else (
+			0.16 if vehicle == VEHICLE_ASTON else (
+			0.14 if vehicle == VEHICLE_BIKE else 0.0)))
+	var impact := clampf(damage_multiplier(vehicle) * 0.50 + impact_bonus, 0.40, 1.0)
+	var accuracy := clampf(1.0 - (spread(vehicle) - 0.018) / 0.115, 0.45, 1.0)
+	return {"rate": rate, "impact": impact, "accuracy": accuracy}
+
+
+static func showcase_info(vehicle: StringName) -> Dictionary:
+	var stats := stat_ratios(vehicle)
+	match vehicle:
+		VEHICLE_POGO:
+			return {
+				"name": "NARDUS",
+				"role": "POGO BRAWLER  ·  HEAVY HITTER",
+				"accent": Color(1.0, 0.36, 0.68),
+				"primary_name": "BANANA CANNON",
+				"primary_desc": "Heavy crescent rounds · 2.0x damage per hit (0.40s)",
+				"heavy_name": "CIGAR LAUNCHER",
+				"heavy_desc": "Giant explosive cigar · lethal direct / 90% blast",
+				"special_name": "METEOR SHOWER",
+				"special_desc": "Sky-fall meteor strike · 3.5x AOE in 7.5m (6.0s CD)",
+				"passive": "Ballistic pogo spring hop + turbo bird-wing thrust",
+				"cam": {"target_y": 0.96, "dist": 4.15, "cam_y": 1.66, "start_yaw": 0.42},
+				"idle_clip": "",
+				"stats": stats,
+			}
+		VEHICLE_ASTON:
+			return {
+				"name": "BIG-BEN F1",
+				"role": "F1 RACER  ·  PRECISION STRIKER",
+				"accent": Color(0.54, 1.0, 0.28),
+				"primary_name": "F1 AUTOCANNON",
+				"primary_desc": "Tight-spread nose cannons (0.20s fire rate)",
+				"heavy_name": "CASH BAG LAUNCHER",
+				"heavy_desc": "High-velocity cash bomb · lethal direct / 90% blast",
+				"special_name": "CASH BAG DROP",
+				"special_desc": "Aerial vault strike · 3.5x AOE cash blast (6.0s CD)",
+				"passive": "Low-slung F1 aero body + center-tailpipe jet flame",
+				"cam": {"target_y": 0.44, "dist": 4.45, "cam_y": 1.42, "start_yaw": 0.62},
+				"idle_clip": "",
+				"stats": stats,
+			}
+		VEHICLE_EVAN:
+			return {
+				"name": "EVAN THE SKELETON",
+				"role": "METAL RUNNER  ·  BOOMERANG & PORTAL",
+				"accent": Color(1.0, 0.16, 0.36),
+				"primary_name": "RIFF BLASTER",
+				"primary_desc": "Sonic pink guitar waves (0.22s fire rate)",
+				"heavy_name": "BOOMERANG GUITAR",
+				"heavy_desc": "Spinning return blade · 0.28s cooldown refund on catch",
+				"special_name": "DEVIL HAND",
+				"special_desc": "Hell-portal claw erupts from ground (lethal 7.5m crush)",
+				"passive": "52-bone on-foot sprinter + mid-air scissor-kick leaps",
+				"cam": {"target_y": 0.98, "dist": 4.05, "cam_y": 1.62, "start_yaw": 0.35},
+				"idle_clip": "Idle_Sway",
+				"stats": stats,
+			}
+		VEHICLE_LEA:
+			return {
+				"name": "LEA UNICORN",
+				"role": "WINGED MYTHIC  ·  RAPID LASER & FLIGHT",
+				"accent": Color(1.0, 0.56, 0.90),
+				"primary_name": "HORN RAPID FIRE",
+				"primary_desc": "Fastest gold sparks · laser-tight spread (0.16s)",
+				"heavy_name": "HORN BEAM",
+				"heavy_desc": "0.55s vortex charge into lethal piercing plasma beam",
+				"special_name": "UNICORN BOOM",
+				"special_desc": "Spreads wings & flies into a lethal 7.5m shockwave",
+				"passive": "52-bone winged equine gallop + aerial boom flight",
+				"cam": {"target_y": 1.04, "dist": 4.80, "cam_y": 1.82, "start_yaw": 0.65},
+				"idle_clip": "Idle_Breathe",
+				"stats": stats,
+			}
+		_:
+			return {
+				"name": "KIEPIE QUAD",
+				"role": "SPORT ATV  ·  BALANCED ASSAULT",
+				"accent": Color(1.0, 0.55, 0.16),
+				"primary_name": "MACHINE GUN",
+				"primary_desc": "Twin rapid cannons (0.20s fire rate)",
+				"heavy_name": "ROCKET LAUNCHER",
+				"heavy_desc": "Lethal direct hit · 90% blast in 4.5m (1.5s CD)",
+				"special_name": "LIGHTNING STRIKE",
+				"special_desc": "Targeted sky bolt · 3.5x AOE in 7.5m (6.0s CD)",
+				"passive": "Twin jet afterburner + rollover-immune Q/E cartwheel dodge",
+				"cam": {"target_y": 0.56, "dist": 3.85, "cam_y": 1.45, "start_yaw": 0.58},
+				"idle_clip": "",
+				"stats": stats,
+			}
