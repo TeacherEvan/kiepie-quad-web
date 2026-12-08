@@ -151,7 +151,7 @@ for i in $(seq 1 24); do
 	ALL_MATCH=1
 	while IFS=: read -r f expected; do
 		[ -z "$f" ] && continue
-		live="$(curl --fail --max-time 10 -s "https://kiepie-quad-web.vercel.app/$f?v=$BUILD_SHA" | md5sum | awk '{print $1}')" || live=""
+		live="$(curl --fail --max-time 60 -s "https://kiepie-quad-web.vercel.app/$f?v=$BUILD_SHA" | md5sum | awk '{print $1}')" || live=""
 		[ "$live" = "$expected" ] || ALL_MATCH=0
 	done <<< "$LOCAL_HASHES"
 	if [ "$ALL_MATCH" -eq 1 ]; then
