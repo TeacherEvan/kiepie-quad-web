@@ -397,6 +397,11 @@ func _build_main() -> void:
 
 	vbox.add_child(_button("BtnSettings", "SETTINGS", Color(0.55, 0.60, 0.70)))
 
+	var btn_extra_games := _button("BtnExtraGames", "EXTRA GAMES", Color(0.28, 0.62, 0.96))
+	btn_extra_games.clip_text = true
+	btn_extra_games.tooltip_text = "Play ShapeKeeper (opens in a new tab)"
+	vbox.add_child(btn_extra_games)
+
 	var footer := _label("Footer", "W/A/S/D drive  ·  Q/E dodge  ·  SPACE handbrake  ·  F fire  ·  TAB/1-3 weapon", 12, MUTED)
 	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	footer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -752,7 +757,8 @@ func _verify() -> void:
 					"SafeMargin/Scroll/ScrollBox/Card/VBox/BtnSoloArena",
 					"SafeMargin/Scroll/ScrollBox/Card/VBox/BtnCreate",
 					"SafeMargin/Scroll/ScrollBox/Card/VBox/BtnJoinAuto", "SafeMargin/Scroll/ScrollBox/Card/VBox/JoinRow/BtnJoinCode",
-					"SafeMargin/Scroll/ScrollBox/Card/VBox/BtnSettings"],
+					"SafeMargin/Scroll/ScrollBox/Card/VBox/BtnSettings",
+					"SafeMargin/Scroll/ScrollBox/Card/VBox/BtnExtraGames"],
 		},
 		{
 			"path": OUT_LOBBY,

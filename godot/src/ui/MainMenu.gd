@@ -19,6 +19,7 @@ const VEHICLE_IDS := VehicleRegistry.ALL_IDS
 ## every display amount arrives from /api/paystack/config at runtime.
 const PRODUCT_BY_VEHICLE := {"LeaUnicorn": "lea", "AstonMartin": "bigben"}
 const PAY_START_PATH := "/pay/start.html"
+const EXTRA_GAMES_URL := "https://shape-keeper.vercel.app"
 const VEHICLE_LABELS := ["AUTO (DEAL)", "KIEPIE QUAD", "NARDUS", "BIG-BEN F1", "EVAN THE SKELETON", "LEA UNICORN"]
 
 enum PayState { IDLE, IN_FLIGHT, DONE }
@@ -41,6 +42,7 @@ static var selected_game_mode := "battle_royale"
 @onready var _btn_join_auto: Button = $SafeMargin/Scroll/ScrollBox/Card/VBox/BtnJoinAuto
 @onready var _btn_join_code: Button = $SafeMargin/Scroll/ScrollBox/Card/VBox/JoinRow/BtnJoinCode
 @onready var _btn_settings: Button = $SafeMargin/Scroll/ScrollBox/Card/VBox/BtnSettings
+@onready var _btn_extra_games: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/BtnExtraGames")
 @onready var _pay_status: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/PayStatus")
 @onready var _btn_support: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/BtnSupport")
 @onready var _btn_donate: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/BtnDonate")
@@ -161,6 +163,8 @@ func _ready() -> void:
 	_btn_join_auto.pressed.connect(_on_join_auto)
 	_btn_join_code.pressed.connect(_on_join_code)
 	_btn_settings.pressed.connect(_on_settings)
+	if _btn_extra_games != null:
+		_btn_extra_games.pressed.connect(_on_extra_games)
 	if _pay_status != null:
 		_pay_status.visible = false
 	if _btn_support != null:
@@ -330,7 +334,7 @@ func _apply_responsive_layout(vp: Vector2, margin: MarginContainer = null) -> vo
 	if _status != null:
 		_status.custom_minimum_size.y = 24.0 if very_short else (28.0 if short else 34.0)
 	var btn_h := 44.0 if compact else (46.0 if vp.y <= 760.0 else 50.0)
-	for btn in [_btn_mode_br, _btn_mode_dr, _vehicle_select, _btn_preview_toggle, _btn_retry, _btn_support, _btn_donate, _btn_install, _btn_preview_action, _btn_practice, _btn_solo_arena, _btn_create, _btn_join_auto, _btn_join_code, _btn_settings]:
+	for btn in [_btn_mode_br, _btn_mode_dr, _vehicle_select, _btn_preview_toggle, _btn_retry, _btn_support, _btn_donate, _btn_install, _btn_preview_action, _btn_practice, _btn_solo_arena, _btn_create, _btn_join_auto, _btn_join_code, _btn_settings, _btn_extra_games]:
 		if btn != null:
 			btn.custom_minimum_size.y = btn_h
 	for nav_btn in [_btn_prev, _btn_next]:
@@ -521,6 +525,24 @@ func _on_retry() -> void:
 func _on_settings() -> void:
 	Sfx.play_ui("ui_click")
 	get_tree().change_scene_to_file(SCENE_SETTINGS)
+
+
+func _extra_games_url() -> String:
+	return EXTRA_GAMES_URL
+
+
+func _on_extra_games() -> void:
+	Sfx.play_ui("ui_click")
+	if not EXTRA_GAMES_URL.begins_with("https://"):
+		return
+	if OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):
+		# Under COOP: same-origin, window.open(..., "noopener") always returns
+		# null even on success; clicking a transient anchor opens a new tab
+		# cleanly with noopener+noreferrer without hijacking this tab.
+		var js := "(function(u){var a=document.createElement('a');a.href=u;a.target='_blank';a.rel='noopener noreferrer';a.hidden=true;document.body.appendChild(a);a.click();a.remove();})(" + JSON.stringify(EXTRA_GAMES_URL) + ");"
+		JavaScriptBridge.eval(js, true)
+	else:
+		OS.shell_open(EXTRA_GAMES_URL)
 
 
 func _on_auth_status(ok: bool, message: String) -> void:

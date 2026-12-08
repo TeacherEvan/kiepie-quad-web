@@ -201,6 +201,15 @@ func _initialize() -> void:
 	_check(not showcase.visible and card.visible and vp.render_target_update_mode == SubViewport.UPDATE_DISABLED,
 			"Clicking BtnPreviewClose closes ShowcaseCard, restores Card, and disables PreviewViewport")
 
+	var btn_extra_games := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/BtnExtraGames") as Button
+	_check(btn_extra_games != null and btn_extra_games.visible and btn_extra_games.text == "EXTRA GAMES",
+			"BtnExtraGames exists, is visible, and has EXTRA GAMES label")
+	_check(btn_extra_games != null and btn_extra_games.focus_mode == Control.FOCUS_ALL
+			and btn_extra_games.get_theme_stylebox("focus") != null,
+			"BtnExtraGames has FOCUS_ALL + focus stylebox")
+	_check(str(mm.call("_extra_games_url")) == "https://shape-keeper.vercel.app",
+			"BtnExtraGames targets canonical ShapeKeeper URL")
+
 	mm.queue_free()
 	await process_frame
 	guard.call("restore", root, cfg_snap)
