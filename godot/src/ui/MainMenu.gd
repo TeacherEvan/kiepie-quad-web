@@ -17,7 +17,7 @@ const VEHICLE_IDS := VehicleRegistry.ALL_IDS
 
 ## Supporter unlocks (product id ↔ vehicle id). Prices NEVER live client-side:
 ## every display amount arrives from /api/paystack/config at runtime.
-const PRODUCT_BY_VEHICLE := {"LeaUnicorn": "lea", "AstonMartin": "bigben"}
+const PRODUCT_BY_VEHICLE := {"LeaUnicorn": "lea", "AstonMartin": "bigben", "EvanSkeleton": "evan"}
 const PAY_START_PATH := "/pay/start.html"
 const EXTRA_GAMES_URL := "https://shape-keeper.vercel.app"
 const VEHICLE_LABELS := ["AUTO (DEAL)", "KIEPIE QUAD", "NARDUS", "BIG-BEN F1", "EVAN THE SKELETON", "LEA UNICORN"]

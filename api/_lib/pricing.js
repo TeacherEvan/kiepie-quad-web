@@ -16,6 +16,11 @@ const PRODUCTS = {
 		vehicle: 'AstonMartin', // BIG-BEN F1 in game
 		prices: { ZAR: 100000, USD: 5000 }, // R1000 / $50
 	},
+	evan: {
+		label: 'Evan the Skeleton',
+		vehicle: 'EvanSkeleton',
+		prices: { ZAR: 20000, USD: 1000 }, // R200 / $10
+	},
 };
 
 const CURRENCIES = ['ZAR', 'USD'];
@@ -26,7 +31,7 @@ const SUPPORT_NOTE =
 // kp-<product>-<currency>-<32 hex uuid>
 // The product + currency ride INSIDE the reference we mint before Paystack sees
 // it, so verify needs no database to know the expected amount/currency.
-const REF_RE = /^kp-(lea|bigben)-(ZAR|USD)-([0-9a-f]{32})$/;
+const REF_RE = /^kp-(lea|bigben|evan)-(ZAR|USD)-([0-9a-f]{32})$/;
 
 function isProduct(p) {
 	return Object.prototype.hasOwnProperty.call(PRODUCTS, p);

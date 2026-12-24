@@ -467,3 +467,21 @@ test('pay/callback.html reveals #act back link on missing reference and failure'
 	assert.equal(netErr.act.hidden, false);
 	assert.equal(netErr.retry.hidden, false);
 });
+
+test('evan product: Evan the Skeleton is a $10 (R200) supporter unlock with its own reference grammar', () => {
+	const p = pricing.PRODUCTS.evan;
+	assert.ok(p, 'evan product exists');
+	assert.equal(p.vehicle, 'EvanSkeleton');
+	assert.equal(p.prices.USD, 1000, '$10 in minor units');
+	assert.equal(p.prices.ZAR, 20000, 'R200 in minor units');
+
+	const ref = pricing.mintReference('evan', 'USD');
+	const parsed = pricing.parseReference(ref);
+	assert.equal(parsed.product, 'evan');
+	assert.equal(parsed.currency, 'USD');
+
+	// One shared assertion: success + exact amount + exact currency only.
+	assert.equal(pricing.assertPayMatches('evan', 'USD', { status: 'success', amount: 1000, currency: 'USD' }), true);
+	assert.equal(pricing.assertPayMatches('evan', 'USD', { status: 'success', amount: 100, currency: 'USD' }), false);
+	assert.equal(pricing.assertPayMatches('evan', 'ZAR', { status: 'success', amount: 1000, currency: 'ZAR' }), false);
+});

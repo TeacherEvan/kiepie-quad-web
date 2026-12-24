@@ -39,7 +39,7 @@
 'use strict';
 var $ = function (id) { return document.getElementById(id); };
 // Same minted-reference grammar the server uses (kp-<product>-<currency>-<32hex>).
-var REF = /^kp-(lea|bigben)-(ZAR|USD)-([0-9a-f]{32})$/;
+var REF = /^kp-(lea|bigben|evan)-(ZAR|USD)-([0-9a-f]{32})$/;
 
 var ref = new URLSearchParams(window.location.search).get('reference') ||
           new URLSearchParams(window.location.search).get('trxref') || '';
@@ -67,7 +67,8 @@ fetch('/api/paystack/verify', {
     } catch (_) {}
     $('st').textContent = '🎉';
     $('title').textContent = 'THANK YOU, SUPPORTER!';
-    $('sub').textContent = (j.vehicle ? (j.product === 'lea' ? 'LEA UNICORN' : 'BIG-BEN F1') : 'Your unlock') + ' is ready — the game finishes verifying on the menu screen.';
+    var NAMES = { lea: 'LEA UNICORN', bigben: 'BIG-BEN F1', evan: 'EVAN THE SKELETON' };
+    $('sub').textContent = (j.vehicle ? (NAMES[j.product] || 'Your unlock') : 'Your unlock') + ' is ready — the game finishes verifying on the menu screen.';
     $('note').hidden = false;
     $('note').textContent = j.note || 'All proceeds go to developing Kiepie — new vehicles, arenas, and modes.';
     $('act').hidden = false;
