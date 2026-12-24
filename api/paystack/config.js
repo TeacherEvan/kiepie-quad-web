@@ -36,8 +36,9 @@ module.exports = async (req, res) => {
 		products,
 		note: SUPPORT_NOTE,
 		donations: {
-			paypal: httpsUrl(process.env.KIEPIE_DONATE_PAYPAL_URL),
+			// PayPal was retired (account closed) — never surface a dead rail.
 			wise: httpsUrl(process.env.KIEPIE_DONATE_WISE_URL),
+			kofi: httpsUrl(process.env.KIEPIE_DONATE_KOFI_URL),
 		},
 	});
 };

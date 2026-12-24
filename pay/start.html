@@ -158,11 +158,11 @@ fetch('/api/paystack/config').then(function (r) { return r.json(); }).then(funct
   if (cfg.currencies.indexOf(qc) < 0) qc = 'ZAR';
   sel = qp; cur = qc; render(); $('go').disabled = !sel;
   var d = $('don'), links = $('donlinks'), any = false;
-  if (cfg.donations && isHttps(cfg.donations.paypal)) {
+  if (cfg.donations && isHttps(cfg.donations.kofi)) {
     any = true;
-    var a = document.createElement('a'); a.className = 'btn'; a.href = cfg.donations.paypal;
-    a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = 'Donate via PayPal';
-    links.appendChild(a);
+    var k = document.createElement('a'); k.className = 'btn'; k.href = cfg.donations.kofi;
+    k.target = '_blank'; k.rel = 'noopener noreferrer'; k.textContent = 'Tip on Ko-fi';
+    links.appendChild(k);
   }
   if (cfg.donations && isHttps(cfg.donations.wise)) {
     any = true;

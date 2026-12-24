@@ -187,19 +187,20 @@ test('initialize: PAYWALL_ENABLED=0 short-circuits with 503 before rate limiting
 });
 
 test('config: never exposes a webhook field and drops non-HTTPS donation URLs', async () => {
-	const keys = ['KIEPIE_WEBHOOK_URL', 'KIEPIE_DONATE_PAYPAL_URL', 'KIEPIE_DONATE_WISE_URL'];
+	const keys = ['KIEPIE_WEBHOOK_URL', 'KIEPIE_DONATE_KOFI_URL', 'KIEPIE_DONATE_WISE_URL'];
 	const saved = keys.map((k) => process.env[k]);
 	process.env.KIEPIE_WEBHOOK_URL = 'https://attacker.example/hook';
-	process.env.KIEPIE_DONATE_PAYPAL_URL = 'javascript:alert(1)';
+	process.env.KIEPIE_DONATE_KOFI_URL = 'javascript:alert(1)';
 	process.env.KIEPIE_DONATE_WISE_URL = 'https://wise.example/donate';
 	try {
 		const res = mockRes();
 		await config({ method: 'GET' }, res);
 		const j = JSON.parse(res.body);
 		assert.equal(res.statusCode, 200);
-		assert.deepEqual(Object.keys(j.donations).sort(), ['paypal', 'wise']);
+		assert.deepEqual(Object.keys(j.donations).sort(), ['kofi', 'wise']);
 		assert.ok(!JSON.stringify(j).includes('attacker.example'));
-		assert.equal(j.donations.paypal, '');
+		assert.ok(!('paypal' in j.donations), 'retired PayPal rail must not be published');
+		assert.equal(j.donations.kofi, '');
 		assert.equal(j.donations.wise, 'https://wise.example/donate');
 	} finally {
 		keys.forEach((k, i) => restoreEnv(k, saved[i]));
@@ -373,7 +374,7 @@ test('pay/start.html: product cards select lea/bigben in a DOM stub', async () =
 			lea: { label: 'Lea Unicorn', prices: { ZAR: 2000, USD: 100 } },
 			bigben: { label: 'Big Ben', prices: { ZAR: 100000, USD: 5000 } },
 		},
-		donations: { paypal: 'https://paypal.example/donate', wise: 'javascript:alert(1)' },
+		donations: { kofi: 'https://ko-fi.example/tip', wise: 'javascript:alert(1)' },
 	};
 	const fetchStub = async (url) => ({
 		json: async () => (url === '/api/paystack/config' ? cfgPayload : { ok: false }),
@@ -415,7 +416,7 @@ test('pay/start.html: product cards select lea/bigben in a DOM stub', async () =
 
 	// Donation links: only the https:// URL is published.
 	assert.equal(byId.donlinks.children.length, 1);
-	assert.equal(byId.donlinks.children[0].href, 'https://paypal.example/donate');
+	assert.equal(byId.donlinks.children[0].href, 'https://ko-fi.example/tip');
 
 	// Radiogroup keyboard navigation: ArrowDown cycles selection to bigben.
 	byId.products.children[0].dispatch('keydown', { key: 'ArrowDown', preventDefault() {} });
