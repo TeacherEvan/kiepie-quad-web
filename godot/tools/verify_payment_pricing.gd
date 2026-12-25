@@ -60,7 +60,7 @@ func _run() -> void:
 	_check(main.contains("/api/paystack/config"), "menu loads paywall config from server")
 
 	var callback := _read("pay/callback.html")
-	_check(callback.contains("kp-(lea|bigben)-(ZAR|USD)"), "callback validates minted reference grammar")
+	_check(callback.contains("kp-(lea|bigben|evan)-(ZAR|USD)"), "callback validates minted reference grammar")
 	_check(callback.contains("All proceeds go to developing Kiepie"), "callback thanks player with proceeds note")
 	_check(callback.contains("history.replaceState"), "callback scrubs reference from address bar")
 
