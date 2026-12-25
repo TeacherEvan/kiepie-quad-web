@@ -238,6 +238,7 @@ run_gate cannons        verify_cannons.gd
 run_gate settings       verify_settings.gd
 run_gate match_rules    verify_match_rules.gd
 run_gate combat         verify_combat.gd
+run_gate sfx            verify_sfx.gd
 run_gate kill_flow      verify_kill_flow.gd
 run_gate appeal         verify_appeal.gd
 run_gate accessibility  verify_accessibility.gd
