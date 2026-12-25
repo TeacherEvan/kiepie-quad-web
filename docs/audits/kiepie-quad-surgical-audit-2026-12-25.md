@@ -13,9 +13,9 @@
   `callback.contains("kp-(lea|bigben)-(ZAR|USD)")`, while `pay/callback.html` (commit `01acf7e`, 2026-12-24) and
   `api/_lib/pricing.js` now accept `kp-(lea|bigben|evan)-…`.
 - Evidence: `payment_pricing.log` → `FAIL callback validates minted reference grammar` / `PAYMENT PRICING: 1 failure(s)`
-  → the suite reported 34/35 and `godot/tools/deploy_web.sh` aborts at its `run_gates.sh` step, so the gated release path
+  → the suite reported 35/36 and `godot/tools/deploy_web.sh` aborts at its `run_gates.sh` step, so the gated release path
   was blocked and the two Dec-24 commits went in alongside a red gate.
-- Fix: assertion updated to the evan-inclusive grammar. Evidence: `PAYMENT PRICING: 0 failure(s)`; full suite 35/35.
+- Fix: assertion updated to the evan-inclusive grammar. Evidence: `PAYMENT PRICING: 0 failure(s)`; full suite 36/36.
 
 ### P1 — Shipped web bundle predated the EvanSkeleton unlock gate (FIXED, `642307b`)
 
@@ -67,7 +67,7 @@
 
 ## Verification
 
-- `bash godot/tools/run_gates.sh --no-build` → 35/35 gates green (was 34/35), full gates during deploy_web.sh pass
+- `bash godot/tools/run_gates.sh --no-build` → 36/36 gates green (was 35/36), full gates during deploy_web.sh pass
 - `node --test api/tests/paystack.test.mjs` → 20/20
 - `python3 -B godot/tools/check_web_hygiene.py` → `web_hygiene OK`
 - Live: `/api/paystack/config` → products `lea`, `bigben`, `evan`; live `index.pck` md5 == repo at `6c64606`;
