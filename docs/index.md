@@ -17,6 +17,9 @@ Navigation hub for every doc in this repository. Start here.
 
 | Doc | What it covers |
 | --- | --- |
+| [audits/kiepie-quad-surgical-audit-2026-12-25.md](audits/kiepie-quad-surgical-audit-2026-12-25.md) | Surgical audit 2026-12-25 (89 → 91/100, LOW): red payment gate, stale web bundle (EvanSkeleton gate), paywall handshake budget — all fixed and redeployed |
+| [audits/kiepie-quad-surgical-audit-2026-12-24.md](audits/kiepie-quad-surgical-audit-2026-12-24.md) | Payment-surface audit 2026-12-24: dead PayPal rail dropped, EvanSkeleton $10/R200 unlock added (export follow-up closed 2026-12-25) |
+| [audits/kiepie-quad-surgical-audit-2026-12-07.md](audits/kiepie-quad-surgical-audit-2026-12-07.md) | 10-lens audit & remediation 2026-12-07 (67 → 84/100): paywall FSM, purchase retention, HUD/track/offline-PWA fixes |
 | [audits/10 Principal Engineer.txt](audits/10%20Principal%20Engineer.txt) | External 10-principal-engineer audit, 2026-11-18 (81 files, score 78/100). Remediation status: [task-status.md](task-status.md) |
 | [audits/kiepie-quad-surgical-audit-2026-11-25-swarm.md](audits/kiepie-quad-surgical-audit-2026-11-25-swarm.md) | Full-codebase swarm surgical audit 2026-11-25 (89/100, LOW; 0 P0 / 0 P1 / 7 P2 / 22 P3); SARIF companion: [kiepie-quad-surgical-audit-2026-11-25-swarm.sarif](audits/kiepie-quad-surgical-audit-2026-11-25-swarm.sarif) |
 | [audits/kiepie-quad-surgical-audit-2026-11-25.md](audits/kiepie-quad-surgical-audit-2026-11-25.md) | Full-codebase surgical audit 2026-11-25 (88/100, LOW; 0 P0 / 1 P1 / 8 P2 / 13 P3); SARIF companion: [kiepie-quad-surgical-audit-2026-11-25.sarif](audits/kiepie-quad-surgical-audit-2026-11-25.sarif) |

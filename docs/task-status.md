@@ -4,7 +4,16 @@ Concrete done-vs-pending ledger. Companion to [project-plan.md](project-plan.md)
 navigation in [index.md](index.md). Statuses are evidence-backed: commit hashes,
 gate names, or live checks — not assumptions.
 
-**Last verified:** 2026-12-06 — payment surface converted from `.cjs` (which Vercel ignores with 404) to CommonJS `.js` (`api/package.json` `{"type":"commonjs"}`, `api/_lib/{pricing,http}.js`, `api/paystack/*.js`), `api/tests/` excluded in `.vercelignore`, `node --test api/tests/paystack.test.mjs`, `check_web_hygiene.py OK`, and `run_gates.sh --no-build` 35/35 green.
+**Last verified:** 2026-12-25 — surgical audit: restored the red payment gate (`6e4eae6`), re-exported the shipped bundle so the EvanSkeleton unlock gate is live (`642307b`, `6c64606`), made the paywall handshake budget wall-clock (`172fc62`), reverted an uncommitted CSP widening; `run_gates.sh --no-build` 35/35 green, `node --test api/tests/paystack.test.mjs` 20/20, `check_web_hygiene.py OK`, live `index.pck` md5 matches repo.
+
+## 2026-12-25 — Surgical audit: red gate, stale bundle, paywall handshake budget
+
+- **P1 gate hit:** `verify_payment_pricing.gd:63` still asserted the pre-evan callback grammar `kp-(lea|bigben)-(ZAR|USD)` after `01acf7e` changed `pay/callback.html` to `kp-(lea|bigben|evan)-(ZAR|USD)` → `payment_pricing` gate failed (`PAYMENT PRICING: 1 failure(s)`, 34/35) and `deploy_web.sh` aborts on a red gate. Fixed in `6e4eae6`.
+- **P1 stale bundle:** `index.pck` (exported 2026-12-08, `df7dcb9`) predated `"EvanSkeleton": "evan"` in `MainMenu.PRODUCT_BY_VEHICLE` (`01acf7e`, 2026-12-24) — the live game treated EvanSkeleton as free while `/api/paystack/config` sells `evan` (R200 / $10). Fixed by the gated `deploy_web.sh --apply` export → `642307b`.
+- **P2 paywall budget:** `_process()` polls at `0.25 s` while `PayState.IN_FLIGHT`, so the `_pay_polls > 200` cap expired after ~50 s (not the documented 5 min); a slow config/verify handshake left `_pay_cfg` empty and the paywall fail-open. Replaced with wall-clock `PAY_WAIT_BUDGET_S := 300.0` + gate assertion → `172fc62`; bundle refresh `6c64606`.
+- **P2 drift:** uncommitted `vercel.json` CSP widening (unused Paystack origins, `no-store` for `/pay/start.html`) reverted — the redirect-only flow needs none of it.
+- **P3 focus trap:** `web-assets/kiepie-extra-games.js` dialog was `aria-modal` without a focus trap (Tab escaped the overlay) → Tab/Shift+Tab trap added in this commit.
+- **Evidence:** `run_gates.sh --no-build` 35/35 green; `node --test api/tests/paystack.test.mjs` 20/20; `check_web_hygiene.py OK`; live `index.pck` md5 == repo; report `docs/audits/kiepie-quad-surgical-audit-2026-12-25.md`.
 
 ## 2026-12-05 — Gate-suite recovery after the payment CJS conversion
 

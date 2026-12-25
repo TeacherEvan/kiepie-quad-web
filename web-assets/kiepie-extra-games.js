@@ -95,6 +95,25 @@
             event.preventDefault();
             event.stopPropagation();
             close();
+            return;
+        }
+        if (event.key === 'Tab') {
+            var overlay = document.getElementById(OVERLAY_ID);
+            if (!overlay) return;
+            var items = overlay.querySelectorAll('a[href], button:not([disabled])');
+            if (!items.length) return;
+            var first = items[0];
+            var last = items[items.length - 1];
+            var active = document.activeElement;
+            if (event.shiftKey) {
+                if (active === first || !overlay.contains(active)) {
+                    event.preventDefault();
+                    last.focus();
+                }
+            } else if (active === last || !overlay.contains(active)) {
+                event.preventDefault();
+                first.focus();
+            }
         }
     }
 
