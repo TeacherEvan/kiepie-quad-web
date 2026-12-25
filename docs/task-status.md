@@ -13,6 +13,7 @@ gate names, or live checks — not assumptions.
 - **P2 paywall budget:** `_process()` polls at `0.25 s` while `PayState.IN_FLIGHT`, so the `_pay_polls > 200` cap expired after ~50 s (not the documented 5 min); a slow config/verify handshake left `_pay_cfg` empty and the paywall fail-open. Replaced with wall-clock `PAY_WAIT_BUDGET_S := 300.0` + gate assertion → `172fc62`; bundle refresh `6c64606`.
 - **P2 drift:** uncommitted `vercel.json` CSP widening (unused Paystack origins, `no-store` for `/pay/start.html`) reverted — the redirect-only flow needs none of it.
 - **P3 focus trap:** `web-assets/kiepie-extra-games.js` dialog was `aria-modal` without a focus trap (Tab escaped the overlay) → Tab/Shift+Tab trap added in this commit.
+- **P3 deploy cleanup:** first export's `cleanup()` left the injected Talo key in git-ignored `settings.cfg` (`mv: cannot stat` on the backup) → cleanup is now idempotent, settings reset to the offline-safe default.
 - **Evidence:** `run_gates.sh --no-build` 36/36 green; `node --test api/tests/paystack.test.mjs` 20/20; `check_web_hygiene.py OK`; live `index.pck` md5 == repo; report `docs/audits/kiepie-quad-surgical-audit-2026-12-25.md`.
 
 ## 2026-12-05 — Gate-suite recovery after the payment CJS conversion

@@ -39,8 +39,10 @@ if [ -f "$SETTINGS_CFG" ]; then
 	cp -p "$SETTINGS_CFG" "$SETTINGS_BAK" || exit 1
 fi
 cleanup() {
+	# Idempotent: the EXIT trap can fire after a signal or a nested exit.
 	if [ -n "$SETTINGS_BAK" ]; then
-		mv -f "$SETTINGS_BAK" "$SETTINGS_CFG"
+		[ -f "$SETTINGS_BAK" ] && mv -f "$SETTINGS_BAK" "$SETTINGS_CFG" 2>/dev/null
+		SETTINGS_BAK=""
 	else
 		rm -f "$SETTINGS_CFG"
 	fi

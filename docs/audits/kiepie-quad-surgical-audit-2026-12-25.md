@@ -51,6 +51,12 @@
 - `web-assets/kiepie-extra-games.js:93-99,121,175`: the only key handling was Escape; Tab could move focus behind the
   overlay. Added a Tab/Shift+Tab trap over the dialog's focusable items (wraps first ↔ last, pulls stray focus back in).
 
+### P3 — `deploy_web.sh` cleanup was not idempotent (FIXED in this commit)
+
+- The first 2026-12-25 deploy exited with `mv: cannot stat …/talo-settings.XXXXXX` and left the injected Talo key in
+  the git-ignored `godot/addons/talo/settings.cfg`. `cleanup()` now guards `[ -f "$SETTINGS_BAK" ]` and clears the
+  variable; the working-tree settings file was reset to the offline-safe default.
+
 ### P3 — Ledger + docs index drift (FIXED in this commit)
 
 - `docs/task-status.md` "Last verified: 2026-12-06" — no entries for the Dec 7 audit remediation (`7639c31`), the Dec 8
