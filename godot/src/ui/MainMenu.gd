@@ -19,6 +19,10 @@ const VEHICLE_IDS := VehicleRegistry.ALL_IDS
 ## every display amount arrives from /api/paystack/config at runtime.
 const PRODUCT_BY_VEHICLE := {"LeaUnicorn": "lea", "AstonMartin": "bigben", "EvanSkeleton": "evan"}
 const PAY_START_PATH := "/pay/start.html"
+## Wall-clock budget for the config / receipt handshake. Tick-counting gave
+## 200 x 0.25 s = 50 s while IN_FLIGHT — a slow link could exhaust it and leave
+## the paywall fail-open for the session.
+const PAY_WAIT_BUDGET_S := 300.0
 const EXTRA_GAMES_URL := "https://shape-keeper.vercel.app"
 const VEHICLE_LABELS := ["AUTO (DEAL)", "KIEPIE QUAD", "NARDUS", "BIG-BEN F1", "EVAN THE SKELETON", "LEA UNICORN"]
 
@@ -87,6 +91,7 @@ var _pay_cfg: Dictionary = {}
 var _pay_refs: Dictionary = {}
 var _unlocked: Dictionary = {}
 var _pay_poll_td := 0.0
+var _pay_wait_s := 0.0
 var _pay_polls := 0
 var _pay_result_seen := ""
 var _pay_state: int = PayState.IDLE
@@ -678,6 +683,7 @@ func _process(delta: float) -> void:
 			_pwa_sync_button()
 	if _pay_state == PayState.DONE:
 		return
+	_pay_wait_s += delta
 	var interval := 0.25 if _pay_state == PayState.IN_FLIGHT else 1.5
 	_pay_poll_td += delta
 	if _pay_poll_td >= interval:
@@ -686,9 +692,10 @@ func _process(delta: float) -> void:
 
 
 func _pay_poll_tick() -> void:
-	## 200 attempts ≈ 5 min: a cold page is still downloading the wasm bundle
-	## when the first polls fire; the config handshake must outlive the boot.
-	if _pay_state == PayState.DONE or _pay_polls > 200:
+	## Wall-clock budget (PAY_WAIT_BUDGET_S = 5 min), not a tick count: polling
+	## runs at 0.25 s while IN_FLIGHT, so 200 ticks was only ~50 s and a slow
+	## handshake could exhaust it — leaving _pay_cfg empty (fail-open) all session.
+	if _pay_state == PayState.DONE or _pay_wait_s >= PAY_WAIT_BUDGET_S:
 		return
 	_pay_polls += 1
 	if _pay_state == PayState.IDLE:

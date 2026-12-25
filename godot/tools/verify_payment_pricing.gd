@@ -58,6 +58,8 @@ func _run() -> void:
 	_check(not _has_word(main, "2000"), "menu carries no hardcoded R20 amount")
 	_check(not _has_word(main, "100000"), "menu carries no hardcoded R1000 amount")
 	_check(main.contains("/api/paystack/config"), "menu loads paywall config from server")
+	_check(main.contains("PAY_WAIT_BUDGET_S") and not main.contains("_pay_polls > 200"),
+			"paywall handshake budget is wall-clock (not the 200-tick / ~50 s cap)")
 
 	var callback := _read("pay/callback.html")
 	_check(callback.contains("kp-(lea|bigben|evan)-(ZAR|USD)"), "callback validates minted reference grammar")
