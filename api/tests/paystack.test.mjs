@@ -569,3 +569,49 @@ test('pay/restore.html: validates the reference, calls restore endpoint and writ
 	assert.match(html, /kp-\(lea\|bigben\|evan\)-\(ZAR\|USD\)/);
 	assert.match(html, /localStorage\.setItem/);
 });
+
+test('pay/restore.html: valid receipt reference restores into localStorage and survives a mixed-case paste', async () => {
+	const html = fs.readFileSync(fileURLToPath(new URL('../../pay/restore.html', import.meta.url)), 'utf8');
+	const match = html.match(/<script>([\s\S]*?)<\/script>/);
+	assert.ok(match, 'restore.html must contain an inline <script>');
+	const ref = 'kp-evan-ZAR-' + 'a'.repeat(32);
+	const store = {};
+	const byId = {};
+	const makeEl = (id) => ({
+		id,
+		value: '',
+		textContent: '',
+		hidden: id === 'back',
+		disabled: false,
+		handlers: {},
+		addEventListener(type, fn) { (this.handlers[type] || (this.handlers[type] = [])).push(fn); },
+	});
+	const getEl = (id) => byId[id] || (byId[id] = makeEl(id));
+	let fetchBody = null;
+	const ctx = vm.createContext({
+		window: {
+			localStorage: {
+				getItem: (k) => (k in store ? store[k] : null),
+				setItem: (k, v) => { store[k] = String(v); },
+			},
+		},
+		document: { getElementById: getEl },
+		fetch: async (url, opts) => {
+			fetchBody = { url, body: JSON.parse(opts.body) };
+			return { ok: true, json: async () => ({ ok: true, valid: true, product: 'evan', reference: ref }) };
+		},
+		JSON,
+		console,
+	});
+	vm.runInContext(match[1], ctx);
+	// Mixed-case paste (receipt copy) must normalise to canonical grammar.
+	byId.reference.value = 'KP-EVAN-zar-' + 'A'.repeat(32);
+	byId.go.handlers.click[0]();
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.equal(fetchBody.url, '/api/paystack/restore');
+	assert.equal(fetchBody.body.reference, ref);
+	assert.match(store.kiepie_purchases_v1 || '', new RegExp(ref));
+	assert.equal(JSON.parse(store.kiepie_purchases_v1).evan, ref);
+	assert.equal(byId.back.hidden, false);
+	assert.match(byId.ok.textContent, /EVAN THE SKELETON/);
+});

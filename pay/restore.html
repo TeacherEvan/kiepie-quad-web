@@ -52,11 +52,27 @@ var KEY = 'kiepie_purchases_v1';
 var NAMES = { lea: 'LEA UNICORN', bigben: 'BIG-BEN F1', evan: 'EVAN THE SKELETON' };
 var busy = false;
 
+// Canonicalise only the casing we control (product lowercase, currency
+// uppercase, nonce lowercase) so a pasted receipt reference always matches
+// the server's kp-<product>-<CURRENCY>-<32hex> grammar.
+function normalizeRef(raw) {
+  var s = String(raw || '').trim();
+  var parts = s.split('-');
+  if (parts.length === 4) {
+    parts[0] = parts[0].toLowerCase();
+    parts[1] = parts[1].toLowerCase();
+    parts[2] = parts[2].toUpperCase();
+    parts[3] = parts[3].toLowerCase();
+    s = parts.join('-');
+  }
+  return s;
+}
+
 function fail(msg) { $('ok').textContent = ''; $('err').textContent = msg; }
 
 function restore() {
   if (busy) return;
-  var ref = String($('reference').value || '').trim().toLowerCase();
+  var ref = normalizeRef($('reference').value);
   if (!REF.test(ref)) {
     fail('That does not look like a Kiepie transaction reference (kp-…). Check your Paystack receipt email.');
     return;
