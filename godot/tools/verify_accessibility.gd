@@ -62,7 +62,8 @@ func _initialize() -> void:
 
 	# Menu / result navigation must be keyboard reachable.
 	_check_scene("res://scenes/MainMenu.tscn",
-			["BtnModeBattleRoyale", "BtnModeDeathRace", "BtnPractice", "BtnCreate", "BtnJoinAuto", "BtnJoinCode", "BtnSettings", "BtnExtraGames"],
+			["BtnModeBattleRoyale", "BtnModeDeathRace", "BtnPractice", "BtnCreate", "BtnJoinAuto", "BtnJoinCode", "BtnSettings", "BtnExtraGames",
+			"BtnMenu", "BtnPlayOnline", "BtnMenuClose", "BtnPlayClose"],
 			Control.FOCUS_ALL)
 	_check_scene("res://scenes/LobbyMenu.tscn",
 			["BtnLeave", "BtnCopy", "BtnStart", "BtnReady"], Control.FOCUS_ALL)

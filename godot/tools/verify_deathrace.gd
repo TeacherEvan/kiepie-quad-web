@@ -43,7 +43,7 @@ func _run() -> void:
 		await process_frame
 		var btn_br := main_menu.get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/ModeRow/BtnModeBattleRoyale") as Button
 		var btn_dr := main_menu.get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/ModeRow/BtnModeDeathRace") as Button
-		var btn_prac := main_menu.get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/BtnPractice") as Button
+		var btn_prac := main_menu.get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/PlayRow/BtnPractice") as Button
 		_check(btn_br != null and btn_dr != null, "Dashboard displays Battle Royale & Death Race mode buttons")
 		_check(str(main_menu.get("selected_game_mode")) == "battle_royale",
 				"Battle Royale is the default game mode on the Dashboard")

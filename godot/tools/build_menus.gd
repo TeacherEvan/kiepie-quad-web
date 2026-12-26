@@ -268,6 +268,137 @@ func _ability_slot(name: String, title_text: String, desc_text: String, accent: 
 	return p
 
 
+func _window_panel(name: String) -> PanelContainer:
+	## One overlay "parent window" surface (PLAY / MENU). Hidden until opened;
+	## the dashboard launches it instead of stacking every action in one column.
+	var panel := PanelContainer.new()
+	panel.name = name
+	var style := UI.glass_card()
+	style.content_margin_left = 18.0
+	style.content_margin_right = 18.0
+	style.content_margin_top = 14.0
+	style.content_margin_bottom = 14.0
+	panel.add_theme_stylebox_override("panel", style)
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	panel.visible = false
+	var vbox := _vbox("VBox")
+	vbox.add_theme_constant_override("separation", 10)
+	panel.add_child(vbox)
+	return panel
+
+
+func _window_top_row(vbox: VBoxContainer, title_text: String, close_name: String) -> void:
+	var top := _hbox("TopRow")
+	top.add_theme_constant_override("separation", 8)
+	var wtitle := _label("Title", title_text, 20, GOLD)
+	wtitle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	wtitle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	wtitle.clip_text = true
+	top.add_child(wtitle)
+	var close := _button(close_name, "CLOSE", Color(0.55, 0.60, 0.70))
+	close.clip_text = true
+	close.custom_minimum_size = Vector2(104.0, 44.0)
+	top.add_child(close)
+	vbox.add_child(top)
+
+
+func _build_window_layer() -> Control:
+	## WindowLayer sits above the dashboard (and the fire veil) and holds the
+	## PlayWindow and MenuWindow parent windows, stacked + centred with an
+	## internal scroll so landscape phones (844x390) can still reach every row.
+	var layer := Control.new()
+	layer.name = "WindowLayer"
+	_full(layer)
+	layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.visible = false
+
+	var scrim := ColorRect.new()
+	scrim.name = "Scrim"
+	scrim.color = Color(0.016, 0.022, 0.038, 0.8)
+	scrim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_full(scrim)
+	layer.add_child(scrim)
+
+	var win_scroll := ScrollContainer.new()
+	win_scroll.name = "WindowScroll"
+	win_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_full(win_scroll)
+	layer.add_child(win_scroll)
+
+	var pad := MarginContainer.new()
+	pad.name = "WindowPad"
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pad.set("theme_override_constants/margin_left", 18)
+	pad.set("theme_override_constants/margin_top", 14)
+	pad.set("theme_override_constants/margin_right", 18)
+	pad.set("theme_override_constants/margin_bottom", 14)
+	win_scroll.add_child(pad)
+
+	var stack := VBoxContainer.new()
+	stack.name = "WindowStack"
+	stack.alignment = BoxContainer.ALIGNMENT_CENTER
+	stack.add_theme_constant_override("separation", 12)
+	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pad.add_child(stack)
+
+	# --- PLAY window: every way to start a run in one parent window.
+	var play := _window_panel("PlayWindow")
+	var play_vbox := play.get_node("VBox") as VBoxContainer
+	_window_top_row(play_vbox, "PLAY", "BtnPlayClose")
+	var play_hint := _label("PlayModeHint", "BATTLE ROYALE  ·  ARENA COMBAT · ROCKETS & METEORS", 12, MUTED)
+	play_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	play_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	play_vbox.add_child(play_hint)
+	var btn_solo := _button("BtnSoloArena", "SOLO ARENA (OFFLINE)", Color(0.28, 0.78, 0.56))
+	btn_solo.clip_text = true
+	play_vbox.add_child(btn_solo)
+	play_vbox.add_child(_button("BtnCreate", "CREATE LOBBY"))
+	play_vbox.add_child(_button("BtnJoinAuto", "JOIN AUTO"))
+	var join_row := _hbox("JoinRow")
+	var code := _line("CodeField", "", "ROOM CODE")
+	code.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	join_row.add_child(code)
+	var join_btn := _button("BtnJoinCode", "JOIN", Color(0.42, 0.62, 1.0))
+	join_btn.custom_minimum_size = Vector2(120.0, 52.0)
+	join_row.add_child(join_btn)
+	play_vbox.add_child(join_row)
+	stack.add_child(play)
+
+	# --- MENU window: options, extra games, install and supporter unlocks.
+	var menu := _window_panel("MenuWindow")
+	var menu_vbox := menu.get_node("VBox") as VBoxContainer
+	_window_top_row(menu_vbox, "MENU", "BtnMenuClose")
+	menu_vbox.add_child(_button("BtnSettings", "SETTINGS", Color(0.55, 0.60, 0.70)))
+	var btn_extra_games := _button("BtnExtraGames", "EXTRA GAMES", Color(0.28, 0.62, 0.96))
+	btn_extra_games.clip_text = true
+	btn_extra_games.tooltip_text = "Play ShapeKeeper (opens in a new tab)"
+	menu_vbox.add_child(btn_extra_games)
+	var btn_install := _button("BtnInstall", "INSTALL FOR OFFLINE PLAY", Color(0.32, 0.72, 1.0))
+	btn_install.clip_text = true
+	btn_install.visible = false
+	menu_vbox.add_child(btn_install)
+	var support_header := _section_header("SupportHeader", "SUPPORTER UNLOCKS")
+	support_header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	support_header.visible = false
+	menu_vbox.add_child(support_header)
+	var pay_status := _label("PayStatus", "", 12, GOLD)
+	pay_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pay_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pay_status.visible = false
+	menu_vbox.add_child(pay_status)
+	var btn_support := _button("BtnSupport", "SUPPORT · UNLOCK RIDES")
+	btn_support.visible = false
+	menu_vbox.add_child(btn_support)
+	var btn_donate := _button("BtnDonate", "DONATE TO DEVELOPMENT", Color(0.55, 0.60, 0.70))
+	btn_donate.visible = false
+	menu_vbox.add_child(btn_donate)
+	stack.add_child(menu)
+
+	return layer
+
+
 func _build_main() -> void:
 	var root := Control.new()
 	root.name = "MainMenu"
@@ -311,10 +442,23 @@ func _build_main() -> void:
 	var vbox := _vbox("VBox")
 	card.add_child(vbox)
 
+	# Slim dashboard: header row with the MENU launcher, mode + ride pickers and
+	# the two primary ways to play. Secondary features live in WindowLayer's
+	# PlayWindow / MenuWindow parent windows (opened by BtnPlayOnline / BtnMenu).
+	var card_header_row := _hbox("HeaderRow")
+	card_header_row.add_theme_constant_override("separation", 10)
 	var title := _label("Title", "KIEPIE QUAD", 38, GOLD)
 	title.label_settings = UI.title_settings(38, GOLD)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(title)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.clip_text = true
+	card_header_row.add_child(title)
+	var btn_menu := _button("BtnMenu", "MENU", GOLD)
+	btn_menu.clip_text = true
+	btn_menu.custom_minimum_size = Vector2(104.0, 44.0)
+	btn_menu.tooltip_text = "Settings, extra games, install and support"
+	card_header_row.add_child(btn_menu)
+	vbox.add_child(card_header_row)
 
 	var subtitle := _label("Subtitle", "BATTLE ROYALE  ·  DEATH RACE", 14, MUTED)
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -357,50 +501,24 @@ func _build_main() -> void:
 	vehicle_row.add_child(veh_opt)
 	vbox.add_child(vehicle_row)
 
-	var btn_preview_toggle := _button("BtnPreviewToggle", "3D PREVIEW & ABILITIES", GOLD)
+	var btn_preview_toggle := _button("BtnPreviewToggle", "3D GARAGE · PREVIEW", GOLD)
 	btn_preview_toggle.clip_text = true
 	btn_preview_toggle.custom_minimum_size = Vector2(0.0, 44.0)
 	vbox.add_child(btn_preview_toggle)
 
-	var pay_status := _label("PayStatus", "", 12, GOLD)
-	pay_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	pay_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	pay_status.visible = false
-	vbox.add_child(pay_status)
-	var btn_support := _button("BtnSupport", "SUPPORT · UNLOCK RIDES")
-	btn_support.visible = false
-	vbox.add_child(btn_support)
-	var btn_donate := _button("BtnDonate", "DONATE TO DEVELOPMENT", Color(0.55, 0.60, 0.70))
-	btn_donate.visible = false
-	vbox.add_child(btn_donate)
-
-	var btn_install := _button("BtnInstall", "INSTALL FOR OFFLINE PLAY", Color(0.32, 0.72, 1.0))
-	btn_install.clip_text = true
-	btn_install.visible = false
-	vbox.add_child(btn_install)
-
-	vbox.add_child(_button("BtnPractice", "PRACTICE (FREE RIDE)"))
-	var btn_solo_arena := _button("BtnSoloArena", "SOLO ARENA (OFFLINE)", Color(0.28, 0.78, 0.56))
-	btn_solo_arena.clip_text = true
-	vbox.add_child(btn_solo_arena)
-	vbox.add_child(_button("BtnCreate", "CREATE LOBBY"))
-	vbox.add_child(_button("BtnJoinAuto", "JOIN AUTO"))
-
-	var join_row := _hbox("JoinRow")
-	var code := _line("CodeField", "", "ROOM CODE")
-	code.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	join_row.add_child(code)
-	var join_btn := _button("BtnJoinCode", "JOIN", Color(0.42, 0.62, 1.0))
-	join_btn.custom_minimum_size = Vector2(120.0, 52.0)
-	join_row.add_child(join_btn)
-	vbox.add_child(join_row)
-
-	vbox.add_child(_button("BtnSettings", "SETTINGS", Color(0.55, 0.60, 0.70)))
-
-	var btn_extra_games := _button("BtnExtraGames", "EXTRA GAMES", Color(0.28, 0.62, 0.96))
-	btn_extra_games.clip_text = true
-	btn_extra_games.tooltip_text = "Play ShapeKeeper (opens in a new tab)"
-	vbox.add_child(btn_extra_games)
+	var play_row := BoxContainer.new()
+	play_row.name = "PlayRow"
+	play_row.vertical = false
+	play_row.add_theme_constant_override("separation", 10)
+	var btn_practice := _button("BtnPractice", "PRACTICE (FREE RIDE)")
+	btn_practice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_practice.clip_text = true
+	play_row.add_child(btn_practice)
+	var btn_play_online := _button("BtnPlayOnline", "PLAY ONLINE", Color(0.28, 0.78, 0.56))
+	btn_play_online.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_play_online.clip_text = true
+	play_row.add_child(btn_play_online)
+	vbox.add_child(play_row)
 
 	var footer := _label("Footer", "W/A/S/D drive  ·  Q/E dodge  ·  SPACE handbrake  ·  F fire  ·  TAB/1-3 weapon", 12, MUTED)
 	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -562,6 +680,7 @@ func _build_main() -> void:
 	scroll_box.add_child(main_pad)
 
 	root.add_child(_fire_layer("FireVeil", 1.0, 0.55))
+	root.add_child(_build_window_layer())
 
 	_save(root, OUT_MAIN)
 
@@ -730,7 +849,16 @@ func _verify() -> void:
 			"path": OUT_MAIN,
 			"script": "res://src/ui/MainMenu.gd",
 			"nodes": ["FireBackdrop", "FireVeil", "SafeMargin", "SafeMargin/Scroll",
+					"SafeMargin/Scroll/ScrollBox/Card/VBox/HeaderRow/BtnMenu",
+					"SafeMargin/Scroll/ScrollBox/Card/VBox/Subtitle",
+					"SafeMargin/Scroll/ScrollBox/Card/VBox/Status",
+					"SafeMargin/Scroll/ScrollBox/Card/VBox/BtnRetry",
+					"SafeMargin/Scroll/ScrollBox/Card/VBox/ModeRow/BtnModeBattleRoyale",
+					"SafeMargin/Scroll/ScrollBox/Card/VBox/ModeRow/BtnModeDeathRace",
+					"SafeMargin/Scroll/ScrollBox/Card/VBox/VehicleRow/VehicleSelect",
 					"SafeMargin/Scroll/ScrollBox/Card/VBox/BtnPreviewToggle",
+					"SafeMargin/Scroll/ScrollBox/Card/VBox/PlayRow/BtnPractice",
+					"SafeMargin/Scroll/ScrollBox/Card/VBox/PlayRow/BtnPlayOnline",
 					"SafeMargin/Scroll/ScrollBox/ShowcaseCard",
 					"SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/TopRow/BtnPreviewClose",
 					"SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/StageCol/HeaderRow/BtnPreviewPrev",
@@ -743,22 +871,26 @@ func _verify() -> void:
 					"SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/InfoCol/AbilitiesBox/SlotHeavy",
 					"SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/InfoCol/AbilitiesBox/SlotSpecial",
 					"SafeMargin/Scroll/ScrollBox/ShowcaseCard/VBox/ShowcaseBody/InfoCol/BtnPreviewAction",
-					"SafeMargin/Scroll/ScrollBox/Card/VBox/Status",
-					"SafeMargin/Scroll/ScrollBox/Card/VBox/BtnRetry",
-					"SafeMargin/Scroll/ScrollBox/Card/VBox/JoinRow/CodeField",
-					"SafeMargin/Scroll/ScrollBox/Card/VBox/ModeRow/BtnModeBattleRoyale",
-					"SafeMargin/Scroll/ScrollBox/Card/VBox/ModeRow/BtnModeDeathRace",
-					"SafeMargin/Scroll/ScrollBox/Card/VBox/VehicleRow/VehicleSelect",
-					"SafeMargin/Scroll/ScrollBox/Card/VBox/PayStatus",
-					"SafeMargin/Scroll/ScrollBox/Card/VBox/BtnSupport",
-					"SafeMargin/Scroll/ScrollBox/Card/VBox/BtnDonate",
-					"SafeMargin/Scroll/ScrollBox/Card/VBox/BtnInstall",
-					"SafeMargin/Scroll/ScrollBox/Card/VBox/BtnPractice",
-					"SafeMargin/Scroll/ScrollBox/Card/VBox/BtnSoloArena",
-					"SafeMargin/Scroll/ScrollBox/Card/VBox/BtnCreate",
-					"SafeMargin/Scroll/ScrollBox/Card/VBox/BtnJoinAuto", "SafeMargin/Scroll/ScrollBox/Card/VBox/JoinRow/BtnJoinCode",
-					"SafeMargin/Scroll/ScrollBox/Card/VBox/BtnSettings",
-					"SafeMargin/Scroll/ScrollBox/Card/VBox/BtnExtraGames"],
+					"WindowLayer", "WindowLayer/Scrim", "WindowLayer/WindowScroll",
+					"WindowLayer/WindowScroll/WindowPad",
+					"WindowLayer/WindowScroll/WindowPad/WindowStack",
+					"WindowLayer/WindowScroll/WindowPad/WindowStack/PlayWindow",
+					"WindowLayer/WindowScroll/WindowPad/WindowStack/PlayWindow/VBox/TopRow/BtnPlayClose",
+					"WindowLayer/WindowScroll/WindowPad/WindowStack/PlayWindow/VBox/PlayModeHint",
+					"WindowLayer/WindowScroll/WindowPad/WindowStack/PlayWindow/VBox/BtnSoloArena",
+					"WindowLayer/WindowScroll/WindowPad/WindowStack/PlayWindow/VBox/BtnCreate",
+					"WindowLayer/WindowScroll/WindowPad/WindowStack/PlayWindow/VBox/BtnJoinAuto",
+					"WindowLayer/WindowScroll/WindowPad/WindowStack/PlayWindow/VBox/JoinRow/CodeField",
+					"WindowLayer/WindowScroll/WindowPad/WindowStack/PlayWindow/VBox/JoinRow/BtnJoinCode",
+					"WindowLayer/WindowScroll/WindowPad/WindowStack/MenuWindow",
+					"WindowLayer/WindowScroll/WindowPad/WindowStack/MenuWindow/VBox/TopRow/BtnMenuClose",
+					"WindowLayer/WindowScroll/WindowPad/WindowStack/MenuWindow/VBox/BtnSettings",
+					"WindowLayer/WindowScroll/WindowPad/WindowStack/MenuWindow/VBox/BtnExtraGames",
+					"WindowLayer/WindowScroll/WindowPad/WindowStack/MenuWindow/VBox/BtnInstall",
+					"WindowLayer/WindowScroll/WindowPad/WindowStack/MenuWindow/VBox/SupportHeader",
+					"WindowLayer/WindowScroll/WindowPad/WindowStack/MenuWindow/VBox/PayStatus",
+					"WindowLayer/WindowScroll/WindowPad/WindowStack/MenuWindow/VBox/BtnSupport",
+					"WindowLayer/WindowScroll/WindowPad/WindowStack/MenuWindow/VBox/BtnDonate"],
 		},
 		{
 			"path": OUT_LOBBY,

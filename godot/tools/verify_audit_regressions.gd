@@ -582,8 +582,8 @@ func _phase2_audit_regressions() -> void:
 		var mm := mm_ps.instantiate() as Control
 		root.add_child(mm)
 		await process_frame
-		var btn_solo := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/BtnSoloArena") as Button
-		var btn_inst := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/BtnInstall") as Button
+		var btn_solo := mm.get_node_or_null("WindowLayer/WindowScroll/WindowPad/WindowStack/PlayWindow/VBox/BtnSoloArena") as Button
+		var btn_inst := mm.get_node_or_null("WindowLayer/WindowScroll/WindowPad/WindowStack/MenuWindow/VBox/BtnInstall") as Button
 		_check(btn_solo != null and btn_solo.focus_mode == Control.FOCUS_ALL and btn_solo.visible,
 				"MainMenu exposes BtnSoloArena for offline Battle Royale play")
 		_check(btn_inst != null and btn_inst.focus_mode == Control.FOCUS_ALL and not btn_inst.visible,

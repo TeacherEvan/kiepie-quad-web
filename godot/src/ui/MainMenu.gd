@@ -26,6 +26,12 @@ const PAY_WAIT_BUDGET_S := 300.0
 const EXTRA_GAMES_URL := "https://shape-keeper.vercel.app"
 const VEHICLE_LABELS := ["AUTO (DEAL)", "KIEPIE QUAD", "NARDUS", "BIG-BEN F1", "EVAN THE SKELETON", "LEA UNICORN"]
 
+## Parent windows live in WindowLayer (built by tools/build_menus.gd): PLAY holds
+## the match entry points, MENU holds options / extra games / install / support.
+const PATH_WINDOWS := "WindowLayer/WindowScroll/WindowPad/WindowStack"
+const PATH_PLAY_VBOX := PATH_WINDOWS + "/PlayWindow/VBox"
+const PATH_MENU_VBOX := PATH_WINDOWS + "/MenuWindow/VBox"
+
 enum PayState { IDLE, IN_FLIGHT, DONE }
 
 ## Selected Dashboard game mode: "battle_royale" (default) | "death_race"
@@ -33,23 +39,35 @@ static var selected_game_mode := "battle_royale"
 
 @onready var _safe: MarginContainer = $SafeMargin
 @onready var _scroll: ScrollContainer = get_node_or_null("SafeMargin/Scroll")
-@onready var _status: Label = $SafeMargin/Scroll/ScrollBox/Card/VBox/Status
+@onready var _status: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/Status")
 @onready var _btn_retry: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/BtnRetry")
-@onready var _code: LineEdit = $SafeMargin/Scroll/ScrollBox/Card/VBox/JoinRow/CodeField
+@onready var _btn_menu: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/HeaderRow/BtnMenu")
+@onready var _btn_play_online: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/PlayRow/BtnPlayOnline")
+@onready var _play_row: BoxContainer = get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/PlayRow")
+@onready var _code: LineEdit = get_node_or_null(PATH_PLAY_VBOX + "/JoinRow/CodeField")
 @onready var _btn_mode_br: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/ModeRow/BtnModeBattleRoyale")
 @onready var _btn_mode_dr: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/ModeRow/BtnModeDeathRace")
 @onready var _vehicle_select: OptionButton = get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/VehicleRow/VehicleSelect")
-@onready var _btn_practice: Button = $SafeMargin/Scroll/ScrollBox/Card/VBox/BtnPractice
-@onready var _btn_solo_arena: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/BtnSoloArena")
-@onready var _btn_install: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/BtnInstall")
-@onready var _btn_create: Button = $SafeMargin/Scroll/ScrollBox/Card/VBox/BtnCreate
-@onready var _btn_join_auto: Button = $SafeMargin/Scroll/ScrollBox/Card/VBox/BtnJoinAuto
-@onready var _btn_join_code: Button = $SafeMargin/Scroll/ScrollBox/Card/VBox/JoinRow/BtnJoinCode
-@onready var _btn_settings: Button = $SafeMargin/Scroll/ScrollBox/Card/VBox/BtnSettings
-@onready var _btn_extra_games: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/BtnExtraGames")
-@onready var _pay_status: Label = get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/PayStatus")
-@onready var _btn_support: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/BtnSupport")
-@onready var _btn_donate: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/BtnDonate")
+@onready var _btn_practice: Button = get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/PlayRow/BtnPractice")
+@onready var _btn_solo_arena: Button = get_node_or_null(PATH_PLAY_VBOX + "/BtnSoloArena")
+@onready var _btn_install: Button = get_node_or_null(PATH_MENU_VBOX + "/BtnInstall")
+@onready var _btn_create: Button = get_node_or_null(PATH_PLAY_VBOX + "/BtnCreate")
+@onready var _btn_join_auto: Button = get_node_or_null(PATH_PLAY_VBOX + "/BtnJoinAuto")
+@onready var _btn_join_code: Button = get_node_or_null(PATH_PLAY_VBOX + "/JoinRow/BtnJoinCode")
+@onready var _btn_settings: Button = get_node_or_null(PATH_MENU_VBOX + "/BtnSettings")
+@onready var _btn_extra_games: Button = get_node_or_null(PATH_MENU_VBOX + "/BtnExtraGames")
+@onready var _pay_status: Label = get_node_or_null(PATH_MENU_VBOX + "/PayStatus")
+@onready var _btn_support: Button = get_node_or_null(PATH_MENU_VBOX + "/BtnSupport")
+@onready var _btn_donate: Button = get_node_or_null(PATH_MENU_VBOX + "/BtnDonate")
+@onready var _support_header: Label = get_node_or_null(PATH_MENU_VBOX + "/SupportHeader")
+@onready var _window_layer: Control = get_node_or_null("WindowLayer")
+@onready var _window_scroll: ScrollContainer = get_node_or_null("WindowLayer/WindowScroll")
+@onready var _window_pad: MarginContainer = get_node_or_null("WindowLayer/WindowScroll/WindowPad")
+@onready var _play_window: PanelContainer = get_node_or_null(PATH_WINDOWS + "/PlayWindow")
+@onready var _menu_window: PanelContainer = get_node_or_null(PATH_WINDOWS + "/MenuWindow")
+@onready var _btn_play_close: Button = get_node_or_null(PATH_PLAY_VBOX + "/TopRow/BtnPlayClose")
+@onready var _btn_menu_close: Button = get_node_or_null(PATH_MENU_VBOX + "/TopRow/BtnMenuClose")
+@onready var _play_mode_hint: Label = get_node_or_null(PATH_PLAY_VBOX + "/PlayModeHint")
 @onready var _fire_backdrop: ColorRect = get_node_or_null("FireBackdrop")
 @onready var _fire_veil: ColorRect = get_node_or_null("FireVeil")
 @onready var _scroll_box: BoxContainer = get_node_or_null("SafeMargin/Scroll/ScrollBox")
@@ -99,6 +117,8 @@ var _initial_saved_vehicle: String = "auto"
 var _pwa_poll_td := 0.0
 var _pwa_polls := 0
 var _preview_open := false
+var _play_open := false
+var _menu_open := false
 var _preview_vehicle: StringName = VehicleRegistry.VEHICLE_BIKE
 var _preview_is_auto := false
 var _fire_time := 2.4
@@ -112,6 +132,8 @@ func _ready() -> void:
 	Settings.call_deferred("sync_back_handler")
 	if _scroll != null:
 		UI.style_scroll(_scroll)
+	if _window_scroll != null:
+		UI.style_scroll(_window_scroll)
 	_apply_safe_area(_safe)
 	get_viewport().size_changed.connect(_on_viewport_resized)
 	if _btn_mode_br != null:
@@ -143,6 +165,22 @@ func _ready() -> void:
 			Settings.set_value("gameplay", "vehicle", vid)
 			if _preview_open:
 				_sync_vehicle_preview_from_selection(vid))
+	if _btn_menu != null:
+		_btn_menu.pressed.connect(func() -> void:
+			Sfx.play_ui("ui_click")
+			open_menu_window())
+	if _btn_play_online != null:
+		_btn_play_online.pressed.connect(func() -> void:
+			Sfx.play_ui("ui_click")
+			open_play_window())
+	if _btn_menu_close != null:
+		_btn_menu_close.pressed.connect(func() -> void:
+			Sfx.play_ui("ui_click")
+			close_menu_window())
+	if _btn_play_close != null:
+		_btn_play_close.pressed.connect(func() -> void:
+			Sfx.play_ui("ui_click")
+			close_play_window())
 	if _btn_preview_toggle != null:
 		_btn_preview_toggle.pressed.connect(toggle_vehicle_preview)
 	if _btn_preview_close != null:
@@ -191,6 +229,7 @@ func _ready() -> void:
 		_btn_retry.pressed.connect(_on_retry)
 	_code.text_submitted.connect(_on_join_code)
 	_sync_mode_ui()
+	_sync_window_state()
 	_sync_fire_uniforms(0.0)
 	MOBILE_INPUT.attach(_code, {
 		"title": "ROOM CODE",
@@ -283,6 +322,16 @@ func _apply_responsive_layout(vp: Vector2, margin: MarginContainer = null) -> vo
 		_scroll_box.add_theme_constant_override("separation", 18 if two_col else (10 if short else 14))
 	if _bottom_pad != null:
 		_bottom_pad.visible = not two_col
+	if _play_row != null:
+		_play_row.vertical = vp.x <= 480.0
+		_play_row.add_theme_constant_override("separation", 8 if compact else 10)
+	if _window_pad != null:
+		_window_pad.set("theme_override_constants/margin_left", 10 if compact else 18)
+		_window_pad.set("theme_override_constants/margin_right", 10 if compact else 18)
+		_window_pad.set("theme_override_constants/margin_top", 6 if very_short else (10 if short else 14))
+		_window_pad.set("theme_override_constants/margin_bottom", 6 if very_short else (10 if short else 14))
+	if _play_mode_hint != null:
+		_play_mode_hint.visible = not short
 
 	if _showcase_card != null:
 		_showcase_card.visible = _preview_open
@@ -333,13 +382,13 @@ func _apply_responsive_layout(vp: Vector2, margin: MarginContainer = null) -> vo
 	var footer := get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/Footer") as Control
 	if footer != null:
 		footer.visible = true
-	var title := get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/Title") as Label
+	var title := get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/HeaderRow/Title") as Label
 	if title != null and title.label_settings != null:
 		title.label_settings.font_size = 22 if very_short else (26 if short else (30 if narrow else 38))
 	if _status != null:
 		_status.custom_minimum_size.y = 24.0 if very_short else (28.0 if short else 34.0)
 	var btn_h := 44.0 if compact else (46.0 if vp.y <= 760.0 else 50.0)
-	for btn in [_btn_mode_br, _btn_mode_dr, _vehicle_select, _btn_preview_toggle, _btn_retry, _btn_support, _btn_donate, _btn_install, _btn_preview_action, _btn_practice, _btn_solo_arena, _btn_create, _btn_join_auto, _btn_join_code, _btn_settings, _btn_extra_games]:
+	for btn in [_btn_mode_br, _btn_mode_dr, _vehicle_select, _btn_preview_toggle, _btn_retry, _btn_support, _btn_donate, _btn_install, _btn_preview_action, _btn_practice, _btn_play_online, _btn_menu, _btn_menu_close, _btn_play_close, _btn_solo_arena, _btn_create, _btn_join_auto, _btn_join_code, _btn_settings, _btn_extra_games]:
 		if btn != null:
 			btn.custom_minimum_size.y = btn_h
 	for nav_btn in [_btn_prev, _btn_next]:
@@ -400,6 +449,8 @@ func _sync_mode_ui(narrow: bool = get_viewport_rect().size.x <= 480.0) -> void:
 		_btn_practice.text = "PRACTICE (DEATH RACE TRACK)" if is_race else "PRACTICE (FREE RIDE)"
 	if _btn_solo_arena != null:
 		_btn_solo_arena.visible = not is_race
+	if _play_mode_hint != null:
+		_play_mode_hint.text = "DEATH RACE  ·  3 LAPS · LOOPS, PITS & FULL ARSENAL" if is_race else "BATTLE ROYALE  ·  ARENA COMBAT · ROCKETS & METEORS"
 
 
 # --------------------------------------------------------------- actions ---
@@ -800,6 +851,8 @@ func _pay_update_ui() -> void:
 		_pay_status.visible = enabled
 	if _btn_support != null:
 		_btn_support.visible = enabled
+	if _support_header != null:
+		_support_header.visible = enabled
 	var don_mr: Variant = _pay_cfg.get("donations", {})
 	var donations: Dictionary = don_mr if don_mr is Dictionary else {}
 	var don_ok := enabled and (str(donations.get("paypal", "")) != "" or str(donations.get("wise", "")) != "")
@@ -834,13 +887,83 @@ func is_vehicle_preview_open() -> bool:
 	return _preview_open
 
 
-func open_vehicle_preview() -> void:
-	_preview_open = true
-	if not is_in_group("back_handler"):
+func is_play_window_open() -> bool:
+	return _play_open
+
+
+func is_menu_window_open() -> bool:
+	return _menu_open
+
+
+func open_play_window() -> void:
+	if _preview_open:
+		close_vehicle_preview()
+	_menu_open = false
+	_play_open = true
+	_sync_window_state()
+	if _btn_play_close != null:
+		_btn_play_close.grab_focus()
+
+
+func close_play_window() -> void:
+	if not _play_open:
+		return
+	_play_open = false
+	_sync_window_state()
+	if _btn_play_online != null:
+		_btn_play_online.grab_focus()
+
+
+func open_menu_window() -> void:
+	if _preview_open:
+		close_vehicle_preview()
+	_play_open = false
+	_menu_open = true
+	_sync_window_state()
+	if _btn_menu_close != null:
+		_btn_menu_close.grab_focus()
+
+
+func close_menu_window() -> void:
+	if not _menu_open:
+		return
+	_menu_open = false
+	_sync_window_state()
+	if _btn_menu != null:
+		_btn_menu.grab_focus()
+
+
+func _sync_window_state() -> void:
+	## Single source of truth for the WindowLayer overlay + back-handler arming.
+	var any_window := _play_open or _menu_open
+	if _window_layer != null:
+		_window_layer.visible = any_window
+	if _play_window != null:
+		_play_window.visible = _play_open
+	if _menu_window != null:
+		_menu_window.visible = _menu_open
+	if any_window and _window_scroll != null:
+		_window_scroll.scroll_vertical = 0
+	_sync_back_group()
+	_apply_safe_area(_safe)
+
+
+func _sync_back_group() -> void:
+	var want := _preview_open or _play_open or _menu_open
+	if want and not is_in_group("back_handler"):
 		add_to_group("back_handler")
+	elif not want and is_in_group("back_handler"):
+		remove_from_group("back_handler")
 	Settings.call_deferred("sync_back_handler")
+
+
+func open_vehicle_preview() -> void:
+	_play_open = false
+	_menu_open = false
+	_preview_open = true
+	_sync_window_state()
 	if _btn_preview_toggle != null:
-		_btn_preview_toggle.text = "HIDE 3D PREVIEW"
+		_btn_preview_toggle.text = "HIDE 3D GARAGE"
 	if _preview_stage != null and _preview_stage.has_method("set_preview_active"):
 		_preview_stage.call("set_preview_active", true)
 	_sync_vehicle_preview_from_selection(str(Settings.get_value("gameplay", "vehicle", "auto")))
@@ -851,11 +974,9 @@ func open_vehicle_preview() -> void:
 
 func close_vehicle_preview() -> void:
 	_preview_open = false
-	if is_in_group("back_handler"):
-		remove_from_group("back_handler")
-	Settings.call_deferred("sync_back_handler")
+	_sync_back_group()
 	if _btn_preview_toggle != null:
-		_btn_preview_toggle.text = "3D PREVIEW & ABILITIES"
+		_btn_preview_toggle.text = "3D GARAGE · PREVIEW"
 	if _preview_stage != null and _preview_stage.has_method("set_preview_active"):
 		_preview_stage.call("set_preview_active", false)
 	_apply_safe_area(_safe)
@@ -872,17 +993,23 @@ func toggle_vehicle_preview() -> void:
 
 
 func _on_back_requested() -> void:
-	if _preview_open:
+	if _play_open:
+		Sfx.play_ui("ui_click")
+		close_play_window()
+	elif _menu_open:
+		Sfx.play_ui("ui_click")
+		close_menu_window()
+	elif _preview_open:
 		Sfx.play_ui("ui_click")
 		close_vehicle_preview()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if _preview_open and event is InputEventKey and (event as InputEventKey).pressed \
+	if event is InputEventKey and (event as InputEventKey).pressed \
 			and not (event as InputEventKey).echo and (event as InputEventKey).keycode == KEY_ESCAPE:
-		get_viewport().set_input_as_handled()
-		Sfx.play_ui("ui_click")
-		close_vehicle_preview()
+		if _play_open or _menu_open or _preview_open:
+			get_viewport().set_input_as_handled()
+			_on_back_requested()
 
 
 func _sync_vehicle_preview_from_selection(vid: String) -> void:
