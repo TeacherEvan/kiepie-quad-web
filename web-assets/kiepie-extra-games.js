@@ -48,6 +48,12 @@
             url: 'https://quiz-buddy-pp-ftense.vercel.app',
             accent: '#c39bff',
         },
+        {
+            name: 'Math Master',
+            tagline: 'Star Wars-themed algebra and arithmetic drills with falling-symbol capture.',
+            url: 'https://math-master-html.vercel.app',
+            accent: '#ffd166',
+        },
     ];
 
     var STYLE_ID = 'kiepie-extra-games-style';
