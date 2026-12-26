@@ -69,11 +69,24 @@ developing Kiepie — new vehicles, arenas, and modes. ❤”* — configured in
 - Zero new npm dependencies (Node stdlib only) — supply-chain surface unchanged.
 - No card data ever touches our code (hosted checkout only).
 
-## Grandfather rule (no retraction)
+## Grandfather rule (no retraction) — v3 migration (2026-12-26)
 
-On first paywall activation: any player whose saved `gameplay/vehicle` is a paid
-vehicle receives a local `grandfathered` entitlement record for that product only.
-Everyone else sees the unlock flow. Existing access never shrinks.
+Pre-v3 profiles are migrated once (`Settings.VERSION 3` → `purchases/legacy_rides = true`)
+and `MainMenu._pay_load_state()` converts that into `grandfathered` refs for every supporter
+product (Lea, Big-Ben, Evan) — pre-paywall players owned every ride and new v3 installs have
+no legacy claim. The old per-boot `_grandfather()` sniff of the single saved ride was removed:
+it left later-gated rides (EvanSkeleton) locked for legacy players and could be farmed by
+selecting a locked ride during a config outage.
+
+## Entitlement durability
+
+- `MainMenu` merges `purchases/refs` from Godot Settings **and** the browser
+  `localStorage["kiepie_purchases_v1"]` mirror on every boot, and writes both on unlock.
+  `Settings.reset_defaults()` preserves `purchases/refs`.
+- `pay/restore.html` + `POST /api/paystack/restore` re-verify a Paystack receipt reference
+  (shared `assertPayMatches`, status + exact amount + currency) and re-write the local
+  mirror — recovery for a cleared browser, reinstalled PWA or new device. Paystack remains
+  the durable ledger until a shared KV/DB store (O8) exists.
 
 ## Refund runbook (manual, v1)
 

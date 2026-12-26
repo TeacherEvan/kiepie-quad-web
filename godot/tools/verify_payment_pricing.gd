@@ -1,5 +1,6 @@
 extends SceneTree
-## Gate: Paystack supporter-unlock pricing contract (offline, source-level).
+## Gate: Paystack supporter-unlock pricing contract (offline, source-level)
+## + live headless MainMenu entitlements (fresh / legacy / purchase / durability).
 ## Prices live ONLY in api/_lib/pricing.js; the game and pay pages must never
 ## hardcode an amount, and both payment paths must share one assertion.
 
@@ -60,6 +61,17 @@ func _run() -> void:
 	_check(main.contains("/api/paystack/config"), "menu loads paywall config from server")
 	_check(main.contains("PAY_WAIT_BUDGET_S") and not main.contains("_pay_polls > 200"),
 			"paywall handshake budget is wall-clock (not the 200-tick / ~50 s cap)")
+	_check(not main.contains("func _grandfather"), "no boot-time grandfather grant (free-unlock race closed)")
+	_check(main.contains("legacy_rides_entitled"), "menu consumes the one-time legacy_rides migration marker")
+	_check(main.contains("kiepie_purchases_v1"), "menu mirrors entitlements to the durable localStorage key")
+
+	var settings_src := _read("godot/src/core/Settings.gd")
+	_check(settings_src.contains("VERSION := 3"), "Settings schema version is 3")
+	_check(settings_src.contains("legacy_rides"), "Settings v2 -> v3 migration records legacy_rides")
+
+	var restore_src := _read("api/paystack/restore.js")
+	_check(restore_src.contains("assertPayMatches"), "restore endpoint reuses the shared payment assertion")
+	_check(restore_src.contains("/transaction/verify/"), "restore endpoint verifies the receipt with Paystack")
 
 	var callback := _read("pay/callback.html")
 	_check(callback.contains("kp-(lea|bigben|evan)-(ZAR|USD)"), "callback validates minted reference grammar")
@@ -70,6 +82,12 @@ func _run() -> void:
 	_check(start.contains("/api/paystack/initialize"), "start page initializes checkout via server")
 	_check(start.contains("checkout.paystack.com"), "start page only redirects to Paystack hosted checkout")
 	_check(not _has_word(start, "2000") and not _has_word(start, "100000"), "start page carries no hardcoded amounts")
+	_check(start.contains("/pay/restore.html"), "start page links to the restore flow")
+
+	var restore_html := _read("pay/restore.html")
+	_check(restore_html.contains("/api/paystack/restore"), "restore page posts the receipt to the restore endpoint")
+	_check(restore_html.contains("kiepie_purchases_v1"), "restore page writes the durable entitlement mirror")
+	_check(restore_html.contains("kp-(lea|bigben|evan)-(ZAR|USD)"), "restore page validates the minted reference grammar")
 
 	var gates := _read("godot/tools/run_gates.sh")
 	_check(gates.contains("run_gate payment_pricing"), "gate registered in run_gates.sh")
@@ -77,17 +95,36 @@ func _run() -> void:
 	# Runtime MainMenu.gd must not contain U+2764 heart glyph (tofu box in fallback font)
 	_check(main.find("\u2764") == -1, "MainMenu.gd contains zero unsupported U+2764 heart glyphs")
 
-	# Live headless MainMenu paylock FSM + grandfather + Settings.reset_defaults() retention
+	# Live headless MainMenu paylock FSM + entitlement migration + Settings retention
 	await process_frame
 	var guard := load("res://tools/_gate_settings_guard.gd") as GDScript
 	var cfg_snap: Dictionary = guard.call("backup", root)
 	var settings := root.get_node("Settings")
 	settings.call("reset_defaults")
+	settings.call("set_value", "purchases", "refs", {})
+	settings.call("set_value", "purchases", "legacy_rides", false)
 	settings.call("set_value", "gameplay", "vehicle", "auto")
+
+	var cfg_all := JSON.stringify({
+		"ok": true,
+		"cfg": {
+			"ok": true,
+			"enabled": true,
+			"products": {
+				"lea": {"label": "LEA UNICORN"},
+				"bigben": {"label": "BIG-BEN F1"},
+				"evan": {"label": "EVAN THE SKELETON"}
+			},
+			"donations": {"paypal": "", "wise": ""}
+		},
+		"pending": null,
+		"pending_status": "none"
+	})
 
 	var mm_ps := load("res://scenes/MainMenu.tscn") as PackedScene
 	_check(mm_ps != null, "MainMenu.tscn loads for live paylock test")
 	if mm_ps != null:
+		# 1. Fresh profile: every supporter ride is locked (consistent paywall)
 		var mm := mm_ps.instantiate() as Control
 		root.add_child(mm)
 		await process_frame
@@ -99,77 +136,110 @@ func _run() -> void:
 		_check(btn_sup != null and not btn_sup.visible, "BtnSupport starts hidden before config")
 		_check(btn_don != null and not btn_don.visible, "BtnDonate starts hidden before config")
 
-		# Grandfather race guard: picking LeaUnicorn after _ready() but before config arrives
-		# must NOT grant a free grandfather unlock once config arrives.
+		# Pre-config selection of a supporter ride must not unlock anything.
 		if vs != null:
 			vs.select(5)
 			vs.item_selected.emit(5)
 			await process_frame
 
-		var cfg_json := JSON.stringify({
-			"ok": true,
-			"cfg": {
-				"ok": true,
-				"enabled": true,
-				"products": {
-					"lea": {"label": "LEA UNICORN"},
-					"bigben": {"label": "BIG-BEN F1"}
-				},
-				"donations": {"paypal": "", "wise": ""}
-			},
-			"pending": null,
-			"pending_status": "none"
-		})
-		mm.call("_pay_handle_result", cfg_json)
+		mm.call("_pay_handle_result", cfg_all)
 		await process_frame
 		var dbg: Dictionary = mm.call("_pay_debug_state")
 		_check(str(dbg.get("fsm", "")) == "done" and not bool(dbg.get("cfg_empty", true)),
 				"MainMenu PayState transitions to done and populates _pay_cfg")
-		_check(not (dbg.get("unlocked", {}) as Dictionary).has("lea"),
-				"Grandfather snapshot blocks post-boot pre-config LeaUnicorn bypass")
+		_check((dbg.get("unlocked", {}) as Dictionary).is_empty(),
+				"Fresh profile: no supporter ride unlocks without payment")
 		_check(str(settings.call("preferred_vehicle")) == "" and str(settings.call("get_value", "gameplay", "vehicle", "")) == "auto",
 				"Locked pre-config selection snaps back to auto when paywall config arrives")
 		_check(btn_sup != null and btn_sup.visible and pay_status != null and pay_status.visible,
 				"BtnSupport and PayStatus become visible when paywall is enabled")
 		_check(btn_don != null and not btn_don.visible,
 				"BtnDonate stays hidden when donation URLs are empty")
-		_check(vs != null and vs.get_item_text(5).ends_with("[LOCKED]"),
-				"Locked LeaUnicorn shows [LOCKED] badge in VehicleSelect")
+		_check(vs != null and vs.get_item_text(3).ends_with("[LOCKED]")
+				and vs.get_item_text(4).ends_with("[LOCKED]")
+				and vs.get_item_text(5).ends_with("[LOCKED]"),
+				"Fresh profile: BIG-BEN, EVAN and LEA all show [LOCKED] badge")
 
-		# Selecting locked ride reverts selection
+		# Selecting a locked ride reverts selection.
 		if vs != null:
-			vs.select(5)
-			vs.item_selected.emit(5)
+			vs.select(4)
+			vs.item_selected.emit(4)
 			await process_frame
 			_check(vs.selected == 0 and str(settings.call("preferred_vehicle")) == "",
-					"Selecting locked LeaUnicorn reverts selection to auto")
+					"Selecting locked EvanSkeleton reverts selection to auto")
 
-		# Valid pending receipt unlocks ride, persists purchases/refs, removes [LOCKED], and auto-selects
+		# Valid pending receipt unlocks Evan, persists purchases/refs, removes [LOCKED].
 		var unlock_json := JSON.stringify({
 			"ok": true,
 			"cfg": {
 				"ok": true,
 				"enabled": true,
-				"products": {"lea": {"label": "LEA UNICORN"}, "bigben": {"label": "BIG-BEN F1"}},
+				"products": {
+					"lea": {"label": "LEA UNICORN"},
+					"bigben": {"label": "BIG-BEN F1"},
+					"evan": {"label": "EVAN THE SKELETON"}
+				},
 				"donations": {}
 			},
-			"pending": {"product": "lea", "reference": "kp-lea-ZAR-00000000000000000000000000000001"},
+			"pending": {"product": "evan", "reference": "kp-evan-ZAR-00000000000000000000000000000001"},
 			"pending_status": "valid"
 		})
 		mm.call("_pay_handle_result", unlock_json)
 		await process_frame
 		var refs_after: Variant = settings.call("get_value", "purchases", "refs", {})
-		_check(refs_after is Dictionary and (refs_after as Dictionary).has("lea"),
+		_check(refs_after is Dictionary and (refs_after as Dictionary).has("evan"),
 				"Valid pending receipt persists purchases/refs in Settings")
-		_check(vs != null and vs.get_item_text(5) == "LEA UNICORN" and vs.selected == 5,
-				"Unlocking LeaUnicorn clears [LOCKED] badge and auto-selects it")
+		_check(vs != null and vs.get_item_text(4) == "EVAN THE SKELETON" and vs.selected == 4,
+				"Unlocking EvanSkeleton clears [LOCKED] badge and auto-selects it")
 
-		# Settings.reset_defaults() must preserve purchases/refs
+		# Settings.reset_defaults() must preserve purchases/refs.
 		settings.call("reset_defaults")
 		var refs_kept: Variant = settings.call("get_value", "purchases", "refs", {})
-		_check(refs_kept is Dictionary and (refs_kept as Dictionary).has("lea"),
+		_check(refs_kept is Dictionary and (refs_kept as Dictionary).has("evan"),
 				"Settings.reset_defaults() preserves paid purchases/refs")
 		mm.queue_free()
+		await process_frame
+
+		# 2. Saved locked ride alone no longer mints a free boot-time grandfather.
+		settings.call("reset_defaults")
+		settings.call("set_value", "purchases", "refs", {})
+		settings.call("set_value", "purchases", "legacy_rides", false)
+		settings.call("set_value", "gameplay", "vehicle", "EvanSkeleton")
+		var mm_x := mm_ps.instantiate() as Control
+		root.add_child(mm_x)
+		await process_frame
+		mm_x.call("_pay_handle_result", cfg_all)
+		await process_frame
+		var dbg_x: Dictionary = mm_x.call("_pay_debug_state")
+		_check((dbg_x.get("unlocked", {}) as Dictionary).is_empty(),
+				"Boot-time grandfather exploit closed: saved locked ride grants no free unlock")
+		_check(str(settings.call("get_value", "gameplay", "vehicle", "")) == "auto",
+				"Locked saved ride reverts to auto once paywall config loads")
+		mm_x.queue_free()
+		await process_frame
+
+		# 3. Legacy profile (pre-v3 migration): Lea + Big-Ben grandfathered and
+		#    EvanSkeleton — previously the only locked ride — now unlocks too.
+		settings.call("reset_defaults")
+		settings.call("set_value", "purchases", "refs", {"lea": "grandfathered", "bigben": "grandfathered"})
+		settings.call("set_value", "purchases", "legacy_rides", true)
+		settings.call("set_value", "gameplay", "vehicle", "auto")
+		var mm_l := mm_ps.instantiate() as Control
+		root.add_child(mm_l)
+		await process_frame
+		mm_l.call("_pay_handle_result", cfg_all)
+		await process_frame
+		var dbg_l: Dictionary = mm_l.call("_pay_debug_state")
+		var unl: Dictionary = dbg_l.get("unlocked", {}) as Dictionary
+		_check(unl.has("lea") and unl.has("bigben") and unl.has("evan"),
+				"Legacy profile unlocks all three supporter rides including EvanSkeleton")
+		var refs_l: Variant = settings.call("get_value", "purchases", "refs", {})
+		_check(refs_l is Dictionary and str((refs_l as Dictionary).get("evan", "")) == "grandfathered",
+				"Legacy Evan entitlement persists as purchases/refs[evan]=grandfathered")
+		var vs_l := mm_l.get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/VehicleRow/VehicleSelect") as OptionButton
+		_check(vs_l != null and vs_l.get_item_text(4) == "EVAN THE SKELETON",
+				"Legacy EvanSkeleton clears [LOCKED] badge in VehicleSelect")
+		mm_l.queue_free()
 		await process_frame
 
 	guard.call("restore", root, cfg_snap)

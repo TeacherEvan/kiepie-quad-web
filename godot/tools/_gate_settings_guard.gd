@@ -19,6 +19,7 @@ static func backup(root: Node) -> Dictionary:
 		var vid: Dictionary = (cfg.get("video", {}) as Dictionary).duplicate(true)
 		vid["particles"] = 1.0
 		cfg["video"] = vid
+		cfg["purchases"] = {}
 		var ctrl: Dictionary = (cfg.get("controls", {}) as Dictionary).duplicate(true)
 		ctrl["touch_force"] = false
 		cfg["controls"] = ctrl

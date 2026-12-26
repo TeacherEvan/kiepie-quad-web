@@ -220,9 +220,10 @@ func _ready() -> void:
 		_btn_donate.pressed.connect(func() -> void:
 			Sfx.play_ui("ui_click")
 			_pay_open_checkout())
-	_pay_load_state()
 	if OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):
 		_pay_install_js()
+	_pay_load_state()
+	if OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):
 		_pay_poll_tick()
 		_pwa_sync_button()
 	if _btn_retry != null:
@@ -650,19 +651,58 @@ func _pay_open_checkout(product_id: String = "") -> void:
 
 
 func _pay_load_state() -> void:
+	## Entitlements live in two local stores: Godot's Settings (IDBFS on Web)
+	## and a browser localStorage mirror. Merge both so a settings reset / app
+	## upgrade never drops a paid ride, and persist the merged map back to both.
+	var dirty := false
 	var raw: Variant = Settings.get_value("purchases", "refs", {})
 	if raw is Dictionary:
-		var d := raw as Dictionary
-		for k in d.keys():
-			var pid := str(k)
-			var ref := str(d[k])
-			_pay_refs[pid] = ref
-			if ref.length() > 0:
-				_unlocked[pid] = true
+		for k in (raw as Dictionary).keys():
+			dirty = _pay_merge_ref(str(k), str((raw as Dictionary)[k])) or dirty
+	var mirror := _pay_read_js_refs()
+	for mk in mirror.keys():
+		dirty = _pay_merge_ref(str(mk), str(mirror[mk])) or dirty
+	## v2 -> v3 legacy migration: pre-paywall profiles keep every supporter ride.
+	if Settings.legacy_rides_entitled():
+		for vid in PRODUCT_BY_VEHICLE.keys():
+			dirty = _pay_merge_ref(str(PRODUCT_BY_VEHICLE[vid]), "grandfathered") or dirty
+	if dirty:
+		_pay_save_state()
+
+
+func _pay_merge_ref(pid: String, ref: String) -> bool:
+	if pid == "" or ref == "":
+		return false
+	_unlocked[pid] = true
+	if _pay_refs.has(pid) and str(_pay_refs[pid]) != "":
+		return false
+	_pay_refs[pid] = ref
+	return true
 
 
 func _pay_save_state() -> void:
 	Settings.set_value("purchases", "refs", _pay_refs)
+	_pay_write_js_refs()
+
+
+func _pay_read_js_refs() -> Dictionary:
+	var out: Dictionary = {}
+	if not (OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge")):
+		return out
+	var raw := str(JavaScriptBridge.eval("window.__kiepieReadPurchases ? window.__kiepieReadPurchases() : \"{}\"", true))
+	var parsed: Variant = JSON.parse_string(raw)
+	if parsed is Dictionary:
+		for k in (parsed as Dictionary).keys():
+			var ref := str((parsed as Dictionary)[k])
+			if str(k) != "" and ref != "":
+				out[str(k)] = ref
+	return out
+
+
+func _pay_write_js_refs() -> void:
+	if not (OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge")):
+		return
+	JavaScriptBridge.eval("window.__kiepieWritePurchases && window.__kiepieWritePurchases(" + JSON.stringify(_pay_refs) + ");", true)
 
 
 func _pay_sync_state() -> void:
@@ -677,6 +717,35 @@ func _pay_install_js() -> void:
   window.__kiepiePayResult = "";
   window.__kiepiePayClearPending = () => {
     try { window.localStorage.removeItem("kiepie_pending_payment"); } catch (_) {}
+  };
+  // Durable entitlement mirror (same origin, independent of Godot's IDBFS
+  // settings file). Survives settings resets, version migrations and the
+  // service-worker cache swaps performed by app upgrades.
+  window.__kiepiePurchasesKey = "kiepie_purchases_v1";
+  window.__kiepieReadPurchases = () => {
+    try {
+      const raw = window.localStorage.getItem(window.__kiepiePurchasesKey);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return (parsed && typeof parsed === "object" && !Array.isArray(parsed)) ? JSON.stringify(parsed) : "{}";
+    } catch (_) { return "{}"; }
+  };
+  window.__kiepieWritePurchases = (refs) => {
+    try {
+      if (!refs || typeof refs !== "object" || Array.isArray(refs)) return;
+      // Merge — never replace — so a stale tab or an upgrade can't drop a
+      // restored/purchased ride that another tab just wrote.
+      let existing = {};
+      try {
+        const raw = window.localStorage.getItem(window.__kiepiePurchasesKey);
+        const parsed = raw ? JSON.parse(raw) : {};
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) existing = parsed;
+      } catch (_) { existing = {}; }
+      for (const k of Object.keys(refs)) {
+        const v = refs[k];
+        if (typeof k === "string" && k.length > 0 && typeof v === "string" && v.length > 0) existing[k] = v;
+      }
+      window.localStorage.setItem(window.__kiepiePurchasesKey, JSON.stringify(existing));
+    } catch (_) {}
   };
   window.__kiepiePayStart = () => {
     window.__kiepiePayResult = "";
@@ -794,7 +863,6 @@ func _pay_handle_result(res: String) -> void:
 	elif str(d.get("pending_status", "")) == "invalid":
 		if OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):
 			JavaScriptBridge.eval("window.__kiepiePayClearPending && window.__kiepiePayClearPending();", true)
-	_grandfather()
 	var cur_v := str(Settings.get_value("gameplay", "vehicle", "auto"))
 	if not _pay_allow_vehicle(cur_v):
 		Settings.set_value("gameplay", "vehicle", "auto")
@@ -830,20 +898,6 @@ func _pay_debug_state() -> Dictionary:
 		"unlocked": _unlocked.duplicate(),
 		"refs": _pay_refs.duplicate()
 	}
-
-
-func _grandfather() -> void:
-	## No-retraction rule: whoever already rides a now-paid vehicle keeps it.
-	if not bool(_pay_cfg.get("enabled", false)):
-		return
-	for vid in PRODUCT_BY_VEHICLE.keys():
-		var pid := str(PRODUCT_BY_VEHICLE[vid])
-		if _pay_refs.has(pid):
-			continue
-		if _initial_saved_vehicle == vid:
-			_pay_refs[pid] = "grandfathered"
-			_unlocked[pid] = true
-			_pay_save_state()
 
 
 func _pay_update_ui() -> void:

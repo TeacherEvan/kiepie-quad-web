@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kiepie Quad — Restore a Purchase</title>
+<link rel="icon" href="/favicon.ico">
+<style>
+  :root { color-scheme: dark; }
+  body { background:#090c14; color:#e8e6df; font:16px/1.5 system-ui, sans-serif; margin:0; display:flex; min-height:100vh; }
+  main { margin:auto; width:min(520px, 92vw); padding:32px 0; }
+  h1 { font-size:22px; letter-spacing:.04em; margin:0 0 4px; }
+  .sub { color:#9aa3b5; margin:0 0 20px; font-size:14px; }
+  .note { background:#151b2b; border:1px solid #2a3350; border-radius:10px; padding:12px 14px; font-size:14px; color:#f4d9a0; margin:14px 0 20px; }
+  input { width:100%; box-sizing:border-box; background:#0d1320; border:1px solid #2a3350; color:#e8e6df; border-radius:8px; padding:10px 12px; min-height:44px; font-size:15px; margin:8px 0 4px; font-family:ui-monospace,monospace; }
+  .go { width:100%; background:#f0c964; color:#141414; font-weight:800; border:0; border-radius:10px; padding:13px; min-height:44px; font-size:16px; margin-top:16px; cursor:pointer; }
+  .go[disabled] { opacity:.45; cursor:default; }
+  .big { display:block; text-align:center; background:#f0c964; color:#141414; font-weight:800; border:0; border-radius:10px; padding:13px; min-height:44px; line-height:1.2; box-sizing:border-box; font-size:16px; margin-top:16px; text-decoration:none; }
+  .err { color:#ef7a7a; font-size:14px; min-height:20px; margin-top:10px; }
+  .ok { color:#8ee08e; font-size:14px; min-height:20px; margin-top:10px; }
+  .fine { color:#9aa3b5; font-size:12px; margin-top:14px; }
+  :focus-visible { outline:2px solid #f0c964; outline-offset:2px; }
+  @media (prefers-reduced-motion: reduce) { * { transition:none !important; animation:none !important; } }
+  @media (forced-colors: active) { input, .go, .big { border:2px solid ButtonText; } }
+</style>
+</head>
+<body>
+<main>
+  <p style="margin:0 0 12px"><a href="/pay/start.html" style="color:#9aa3b5;text-decoration:none;font-size:14px">← Back to supporter unlocks</a></p>
+  <h1>RESTORE A PURCHASE</h1>
+  <p class="sub">Changed phone, reinstalled the app or cleared your browser? Paste the transaction reference from your Paystack receipt email — it starts with <code>kp-</code>.</p>
+  <div class="note">Your payment stays verified with Paystack. Nothing is charged again.</div>
+
+  <label for="reference" class="sub" style="display:block;margin:0">PAYSTACK TRANSACTION REFERENCE</label>
+  <input id="reference" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+         placeholder="kp-lea-ZAR-0123456789abcdef0123456789abcdef">
+  <div class="err" id="err" role="alert" aria-live="polite"></div>
+  <div class="ok" id="ok" role="status" aria-live="polite"></div>
+  <button class="go" id="go" type="button">RESTORE MY RIDE</button>
+  <a class="big" id="back" href="/" hidden>BACK TO THE GAME</a>
+
+  <p class="fine">Only the exact reference of a completed payment unlocks a ride on this device.
+     Purchases are also remembered locally, so normal app updates keep your rides automatically.</p>
+</main>
+<script>
+(() => {
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+// Same minted-reference grammar the server uses (kp-<product>-<currency>-<32hex>).
+var REF = /^kp-(lea|bigben|evan)-(ZAR|USD)-([0-9a-f]{32})$/;
+var KEY = 'kiepie_purchases_v1';
+var NAMES = { lea: 'LEA UNICORN', bigben: 'BIG-BEN F1', evan: 'EVAN THE SKELETON' };
+var busy = false;
+
+function fail(msg) { $('ok').textContent = ''; $('err').textContent = msg; }
+
+function restore() {
+  if (busy) return;
+  var ref = String($('reference').value || '').trim().toLowerCase();
+  if (!REF.test(ref)) {
+    fail('That does not look like a Kiepie transaction reference (kp-…). Check your Paystack receipt email.');
+    return;
+  }
+  busy = true;
+  $('go').disabled = true;
+  fail('');
+  $('ok').textContent = '';
+  fetch('/api/paystack/restore', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reference: ref })
+  }).then(function (r) {
+    if (!r.ok) throw new Error('http_' + r.status);
+    return r.json();
+  }).then(function (j) {
+    busy = false;
+    $('go').disabled = false;
+    if (!j || !j.ok || !j.valid || !j.product) {
+      fail('No completed payment matched that reference. Check the reference or the email used at checkout.');
+      return;
+    }
+    var refs = {};
+    try {
+      var parsed = JSON.parse(window.localStorage.getItem(KEY) || '{}');
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) refs = parsed;
+    } catch (_) { refs = {}; }
+    refs[j.product] = j.reference || ref;
+    try { window.localStorage.setItem(KEY, JSON.stringify(refs)); } catch (_) {}
+    $('err').textContent = '';
+    $('ok').textContent = (NAMES[j.product] || 'Your ride') + ' restored — open the game to ride it.';
+    $('back').hidden = false;
+  }).catch(function () {
+    busy = false;
+    $('go').disabled = false;
+    fail('Connection problem — your payment is safe with Paystack. Try again in a minute.');
+  });
+}
+
+$('go').addEventListener('click', restore);
+$('reference').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') { e.preventDefault(); restore(); }
+});
+})();
+</script>
+</body>
+</html>

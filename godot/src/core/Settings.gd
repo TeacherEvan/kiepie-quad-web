@@ -6,7 +6,7 @@ extends Node
 signal changed(section: String, key: String, value: Variant)
 
 const PATH := "user://settings.cfg"
-const VERSION := 2
+const VERSION := 3
 ## Mobile WebGL2 frame cap. Locked below the 60 Hz physics step so a VRR
 ## 90/120 Hz phone display cannot push the render loop into half-step drift.
 const MOBILE_MAX_FPS := 50
@@ -370,9 +370,23 @@ func _load() -> void:
 				data[section] = {}
 			for key in _cfg.get_section_keys(section):
 				data[section][key] = _cfg.get_value(section, key)
-		# Migrate v1 configs to enable fullscreen-on-launch by default.
-		if int((data.get("meta", {}) as Dictionary).get("version", 1)) < VERSION:
+		var loaded_version := int((data.get("meta", {}) as Dictionary).get("version", 1))
+		# Migrate v1 configs to enable fullscreen-on-launch by default (once).
+		if loaded_version < 2:
 			(data["video"] as Dictionary)["fullscreen"] = true
+			needs_save = true
+		# v2 -> v3: every pre-v3 profile keeps every legacy supporter ride.
+		# Before the paywall existed all rides were free; the old boot-time
+		# grandfather only revived the single saved ride (and could be farmed by
+		# selecting a locked ride during a config outage). This one-time marker
+		# grants all legacy product rides deterministically, and new installs
+		# (no settings.cfg yet) start at v3 with no legacy claim.
+		if loaded_version < 3:
+			if not (data.get("purchases") is Dictionary):
+				data["purchases"] = {}
+			(data["purchases"] as Dictionary)["legacy_rides"] = true
+			needs_save = true
+		if loaded_version < VERSION:
 			needs_save = true
 	else:
 		if FileAccess.file_exists(PATH):
@@ -527,6 +541,13 @@ func player_color() -> String:
 
 func preferred_vehicle() -> String:
 	return VehicleRegistry.sanitize_preference(str(get_value("gameplay", "vehicle", "auto")))
+
+
+## One-time legacy entitlement marker written by the v2 -> v3 migration.
+## Pre-paywall profiles owned every ride; MainMenu turns this into
+## `grandfathered` refs for every supporter product on load.
+func legacy_rides_entitled() -> bool:
+	return bool(get_value("purchases", "legacy_rides", false))
 
 
 func quality_multiplier() -> float:

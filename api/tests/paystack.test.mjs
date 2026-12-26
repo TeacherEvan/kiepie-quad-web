@@ -17,6 +17,7 @@ const pricing = require('../_lib/pricing.js');
 const initialize = require('../paystack/initialize.js');
 const config = require('../paystack/config.js');
 const verify = require('../paystack/verify.js');
+const restore = require('../paystack/restore.js');
 const webhook = require('../paystack/webhook.js');
 const paystackDir = path.dirname(fileURLToPath(new URL('../paystack/initialize.js', import.meta.url)));
 const apiPkgPath = fileURLToPath(new URL('../package.json', import.meta.url));
@@ -42,7 +43,7 @@ test('every api/paystack/*.js loads and exports a function (zero .cjs, CommonJS 
 	const pkg = JSON.parse(fs.readFileSync(apiPkgPath, 'utf8'));
 	assert.equal(pkg.type, 'commonjs');
 	const files = fs.readdirSync(paystackDir).filter((f) => f.endsWith('.js')).sort();
-	assert.deepEqual(files, ['config.js', 'initialize.js', 'verify.js', 'webhook.js']);
+	assert.deepEqual(files, ['config.js', 'initialize.js', 'restore.js', 'verify.js', 'webhook.js']);
 	for (const file of files) {
 		const mod = require(path.join(paystackDir, file));
 		assert.equal(typeof mod, 'function', file + ' must export a Vercel handler function');
@@ -301,7 +302,7 @@ test('initialize: returns 400 with ZAR guidance when Paystack rejects unsupporte
 	}
 });
 
-test('hasUsableSecret rejects [SENSITIVE] placeholder across config/initialize/verify/webhook', async () => {
+test('hasUsableSecret rejects [SENSITIVE] placeholder across config/initialize/verify/restore/webhook', async () => {
 	const prevSecret = process.env.PAYSTACK_SECRET_KEY;
 	const prevEnabled = process.env.PAYWALL_ENABLED;
 	process.env.PAYSTACK_SECRET_KEY = '[SENSITIVE]';
@@ -316,7 +317,7 @@ test('hasUsableSecret rejects [SENSITIVE] placeholder across config/initialize/v
 		assert.equal(cfgRes.statusCode, 200);
 		assert.equal(JSON.parse(cfgRes.body).enabled, false);
 
-		for (const handler of [initialize, verify, webhook]) {
+		for (const handler of [initialize, verify, restore, webhook]) {
 			const res = mockRes();
 			await handler({ method: 'POST', headers: {}, body: {} }, res);
 			assert.equal(res.statusCode, 503);
@@ -485,4 +486,86 @@ test('evan product: Evan the Skeleton is a $10 (R200) supporter unlock with its 
 	assert.equal(pricing.assertPayMatches('evan', 'USD', { status: 'success', amount: 1000, currency: 'USD' }), true);
 	assert.equal(pricing.assertPayMatches('evan', 'USD', { status: 'success', amount: 100, currency: 'USD' }), false);
 	assert.equal(pricing.assertPayMatches('evan', 'ZAR', { status: 'success', amount: 1000, currency: 'ZAR' }), false);
+});
+
+test('restore: re-verifies a paid receipt reference and returns the vehicle to re-grant', async () => {
+	const prevSecret = process.env.PAYSTACK_SECRET_KEY;
+	const prevRate = process.env.KIEPIE_RATE_DISABLE;
+	const prevFetch = globalThis.fetch;
+	process.env.PAYSTACK_SECRET_KEY = 'test-secret';
+	process.env.KIEPIE_RATE_DISABLE = '1';
+	const ref = 'kp-evan-USD-' + 'c'.repeat(32);
+	let calledUrl = '';
+	globalThis.fetch = async (url) => {
+		calledUrl = String(url);
+		return {
+			json: async () => ({
+				status: true,
+				data: { status: 'success', amount: 1000, currency: 'USD', reference: ref },
+			}),
+		};
+	};
+	try {
+		const res = mockRes();
+		await restore({ method: 'POST', headers: {}, body: { reference: ref } }, res);
+		assert.equal(res.statusCode, 200);
+		const j = JSON.parse(res.body);
+		assert.equal(j.ok, true);
+		assert.equal(j.valid, true);
+		assert.equal(j.product, 'evan');
+		assert.equal(j.vehicle, 'EvanSkeleton');
+		assert.equal(j.label, 'Evan the Skeleton');
+		assert.equal(j.reference, ref);
+		assert.match(calledUrl, /\/transaction\/verify\/kp-evan-USD-c{32}$/);
+
+		// Wrong amount for the encoded product/currency must not restore.
+		globalThis.fetch = async () => ({
+			json: async () => ({
+				status: true,
+				data: { status: 'success', amount: 100, currency: 'USD', reference: ref },
+			}),
+		});
+		const badRes = mockRes();
+		await restore({ method: 'POST', headers: {}, body: { reference: ref } }, badRes);
+		assert.equal(badRes.statusCode, 200);
+		assert.equal(JSON.parse(badRes.body).valid, false);
+	} finally {
+		globalThis.fetch = prevFetch;
+		restoreEnv('PAYSTACK_SECRET_KEY', prevSecret);
+		restoreEnv('KIEPIE_RATE_DISABLE', prevRate);
+	}
+});
+
+test('restore: rejects unknown reference grammar without calling Paystack; non-POST is 405', async () => {
+	const prevSecret = process.env.PAYSTACK_SECRET_KEY;
+	const prevRate = process.env.KIEPIE_RATE_DISABLE;
+	const prevFetch = globalThis.fetch;
+	process.env.PAYSTACK_SECRET_KEY = 'test-secret';
+	process.env.KIEPIE_RATE_DISABLE = '1';
+	let fetched = false;
+	globalThis.fetch = async () => { fetched = true; return { json: async () => ({}) }; };
+	try {
+		const res = mockRes();
+		await restore({ method: 'POST', headers: {}, body: { reference: 'not-a-reference' } }, res);
+		assert.equal(res.statusCode, 200);
+		assert.equal(JSON.parse(res.body).valid, false);
+		assert.equal(fetched, false);
+
+		const methodRes = mockRes();
+		await restore({ method: 'GET', headers: {} }, methodRes);
+		assert.equal(methodRes.statusCode, 405);
+		assert.equal(methodRes.headers.Allow, 'POST');
+	} finally {
+		globalThis.fetch = prevFetch;
+		restoreEnv('PAYSTACK_SECRET_KEY', prevSecret);
+		restoreEnv('KIEPIE_RATE_DISABLE', prevRate);
+	}
+});
+
+test('pay/restore.html: validates the reference, calls restore endpoint and writes the durable mirror', () => {
+	const html = fs.readFileSync(fileURLToPath(new URL('../../pay/restore.html', import.meta.url)), 'utf8');
+	assert.match(html, /\/api\/paystack\/restore/);
+	assert.match(html, /kiepie_purchases_v1/);
+	assert.match(html, /kp-\(lea\|bigben\|evan\)-\(ZAR\|USD\)/);
+	assert.match(html, /localStorage\.setItem/);
 });
