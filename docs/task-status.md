@@ -4,7 +4,15 @@ Concrete done-vs-pending ledger. Companion to [project-plan.md](project-plan.md)
 navigation in [index.md](index.md). Statuses are evidence-backed: commit hashes,
 gate names, or live checks — not assumptions.
 
-**Last verified:** 2026-12-26 — Dashboard plastic surgery: slim `MainMenu` card + `WindowLayer` parent windows (`PlayWindow` / `MenuWindow`) for every secondary feature, back/Esc closing, 600 px window cap; `run_gates.sh` 36/36 green, live bundle md5 matched via `deploy_web.sh --apply`.
+**Last verified:** 2026-12-26 — Vehicle entitlement fix: legacy profiles inherit all supporter rides (including EvanSkeleton), boot-time grandfather race removed, paid entitlements mirrored to `localStorage` + Paystack receipt restore it; `run_gates.sh` 36/36 green, `node --test` 24/24, `web_hygiene OK`.
+
+## 2026-12-26 — EvanSkeleton paylock inconsistency + durable vehicle entitlements
+
+- **Root cause (`why only Evan locked`):** the paywall launched with only Lea + Big-Ben (`eba9d49`), so pre-paywall profiles could hold `grandfathered` refs for those products; EvanSkeleton only became a paid product on 2026-12-24 (`01acf7e`). The old `_grandfather()` ran at boot and granted only the single saved ride — so a profile with Lea/Big-Ben grandfathered kept them but got Evan locked. The same boot-time grant could also be farmed: selecting a locked ride during a config-outage/fail-open session saved `gameplay/vehicle`, and the next boot permanently grandfathered it for free.
+- **Fix — one-time legacy migration (`godot/src/core/Settings.gd`, `MainMenu.gd`):** schema bumped `VERSION 2 → 3`; existing pre-v3 configs get `purchases/legacy_rides = true` once and `_pay_load_state()` converts that into `grandfathered` refs for **all** supporter products (Lea, Big-Ben, Evan). Fresh v3 installs start with zero legacy claim and **all three** rides locked. Boot-time `_grandfather()` is deleted (free-unlock race closed); saved locked rides still revert to `auto` when config arrives.
+- **Fix — upgrades never lose purchases (`MainMenu.gd`, `pay/restore.html`, `api/paystack/restore.js`):** `purchases/refs` is now merged from both Godot Settings (IDBFS) and a browser `localStorage["kiepie_purchases_v1"]` mirror, written on every unlock; `Settings.reset_defaults()` keeps them. For a wiped browser/new device, `pay/start.html → Restore a purchase` posts the Paystack receipt reference to `POST /api/paystack/restore`, which re-verifies status + exact amount + currency via the shared `assertPayMatches()` and re-grants locally.
+- **Tests:** `verify_settings.gd` covers v1→v3 and v2→v3 migrations (preferences/purchases preserved, fresh install has no legacy claim); `verify_payment_pricing.gd` covers fresh-profile all-locked, legacy-profile all-unlocked (Evan included), boot-time exploit closed, pending receipt persistence, reset retention, mirror/restore source checks; `api/tests/paystack.test.mjs` adds restore runtime + page tests (24/24).
+- **Evidence:** `bash godot/tools/run_gates.sh --no-build` → **36/36 green**; `node --test api/tests/paystack.test.mjs` → **24/24**; `python3 -B godot/tools/check_web_hygiene.py` → `web_hygiene OK`.
 
 ## 2026-12-26 — Dashboard plastic surgery: slim card + PLAY/MENU parent windows
 

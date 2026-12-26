@@ -76,7 +76,7 @@ func _run() -> void:
 	var kept_refs: Variant = settings.call("get_value", "purchases", "refs", {})
 	_check(kept_refs is Dictionary and str((kept_refs as Dictionary).get("lea", "")) != "",
 			"reset_defaults preserves purchases/refs")
-	_check(int(settings.call("get_value", "meta", "version", 0)) == 2, "settings schema version is 2")
+	_check(int(settings.call("get_value", "meta", "version", 0)) == 3, "settings schema version is 3")
 	_check(bool(settings.call("get_value", "video", "fullscreen", false)), "fullscreen defaults to true on launch")
 
 	# Mobile WebGL2 frame cap: 50 fps (down from 60) so 90/120 Hz VRR phones
@@ -109,16 +109,64 @@ func _run() -> void:
 			"flip_controls can be set to true")
 	settings.call("set_value", "controls", "flip_controls", false)
 
-	# v1 -> v2 config migration forces fullscreen ON for existing players once.
+	# v1 -> v3 config migration: fullscreen ON once + legacy supporter rides.
 	var v1 := ConfigFile.new()
 	v1.set_value("meta", "version", 1)
 	v1.set_value("video", "fullscreen", false)
 	v1.save(SAV)
 	settings.call("_load")
 	_check(bool(settings.call("get_value", "video", "fullscreen", false)),
-			"v1 -> v2 migration enables fullscreen on launch")
-	_check(int(settings.call("get_value", "meta", "version", 0)) == 2,
-			"v1 -> v2 migration bumps schema version to 2")
+			"v1 -> v3 migration enables fullscreen on launch")
+	_check(int(settings.call("get_value", "meta", "version", 0)) == 3,
+			"v1 -> v3 migration bumps schema version to 3")
+	_check(bool(settings.call("legacy_rides_entitled")),
+			"v1 -> v3 migration grants legacy supporter rides")
+
+	# v2 -> v3 config migration: keeps purchases + preferences; no fullscreen reset.
+	var v2 := ConfigFile.new()
+	v2.set_value("meta", "version", 2)
+	v2.set_value("video", "fullscreen", false)
+	v2.set_value("gameplay", "display_name", "LEGACY RIDER")
+	v2.set_value("purchases", "refs", {"lea": "kp-lea-ZAR-22222222222222222222222222222222"})
+	v2.save(SAV)
+	settings.call("_load")
+	_check(int(settings.call("get_value", "meta", "version", 0)) == 3,
+			"v2 -> v3 migration bumps schema version to 3")
+	_check(bool(settings.call("legacy_rides_entitled")),
+			"v2 -> v3 migration grants all legacy supporter rides")
+	_check(str(settings.call("display_name")) == "LEGACY RIDER",
+			"v2 -> v3 migration preserves player preferences")
+	var v2_refs: Variant = settings.call("get_value", "purchases", "refs", {})
+	_check(v2_refs is Dictionary and (v2_refs as Dictionary).has("lea"),
+			"v2 -> v3 migration preserves purchases/refs")
+	_check(not bool(settings.call("get_value", "video", "fullscreen", true)),
+			"v2 -> v3 migration does not reset the v2 fullscreen preference")
+
+	# Legacy config with NO meta/version key (e.g. a partially written or very
+	# early settings.cfg) must still be treated as pre-v3: read the version from
+	# the saved config, not from DEFAULTS (which already say VERSION).
+	var v0 := ConfigFile.new()
+	v0.set_value("video", "fullscreen", false)
+	v0.set_value("gameplay", "display_name", "NO META RIDER")
+	v0.save(SAV)
+	settings.call("_load")
+	_check(int(settings.call("get_value", "meta", "version", 0)) == 3,
+			"versionless legacy config is migrated to schema version 3")
+	_check(bool(settings.call("legacy_rides_entitled")),
+			"versionless legacy config grants legacy supporter rides")
+	_check(bool(settings.call("get_value", "video", "fullscreen", false)),
+			"versionless legacy config applies the v1 fullscreen migration")
+	_check(str(settings.call("display_name")) == "NO META RIDER",
+			"versionless legacy config preserves player preferences")
+
+	# Fresh install (no settings.cfg): v3 with no legacy claim.
+	if FileAccess.file_exists(SAV):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAV))
+	settings.call("_load")
+	_check(int(settings.call("get_value", "meta", "version", 0)) == 3,
+			"fresh install writes settings schema version 3")
+	_check(not bool(settings.call("legacy_rides_entitled")),
+			"fresh v3 install has no legacy ride claim")
 
 	var sm_ps := load("res://scenes/SettingsMenu.tscn") as PackedScene
 	_check(sm_ps != null, "SettingsMenu scene loads")

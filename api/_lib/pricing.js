@@ -64,6 +64,10 @@ function parseReference(ref) {
  * ONE shared assertion for every payment path (verify endpoint now, webhook
  * plus licence issuance later): exact status, price and currency against the
  * constants above. Deny-by-default: unknown product => false.
+ *
+ * Paystack flips the transaction status to `reversed` (or `reversal pending`)
+ * when a refund or a chargeback is filed, and only `success` means "deliver
+ * value", so the strict status check also rejects refunded/disputed receipts.
  */
 function assertPayMatches(product, currency, tx) {
 	if (!tx || typeof tx !== 'object') return false;

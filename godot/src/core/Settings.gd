@@ -6,7 +6,7 @@ extends Node
 signal changed(section: String, key: String, value: Variant)
 
 const PATH := "user://settings.cfg"
-const VERSION := 2
+const VERSION := 3
 ## Mobile WebGL2 frame cap. Locked below the 60 Hz physics step so a VRR
 ## 90/120 Hz phone display cannot push the render loop into half-step drift.
 const MOBILE_MAX_FPS := 50
@@ -59,6 +59,9 @@ const QUALITY_PRESETS := {
 
 var data: Dictionary = {}
 var _cfg := ConfigFile.new()
+## Result of the last settings.cfg write. Entitlement persistence checks this
+## so a rejected write (full disk / Web quota) is not mistaken for a save.
+var last_save_ok := true
 var _web_back_installed := false
 var _back_poll_accum := 0.0
 var _scale_pending := false
@@ -364,15 +367,36 @@ func _load() -> void:
 	for section in DEFAULTS.keys():
 		data[section] = (DEFAULTS[section] as Dictionary).duplicate(true)
 	var needs_save := false
+	# Godot 4.3's ConfigFile.load() MERGES into existing content (it has no
+	# keep_values flag yet), so a reused _cfg would carry stale keys/sections
+	# from the previous file — start from a clean instance every load.
+	_cfg = ConfigFile.new()
 	if _cfg.load(PATH) == OK:
 		for section in _cfg.get_sections():
 			if not data.has(section):
 				data[section] = {}
 			for key in _cfg.get_section_keys(section):
 				data[section][key] = _cfg.get_value(section, key)
-		# Migrate v1 configs to enable fullscreen-on-launch by default.
-		if int((data.get("meta", {}) as Dictionary).get("version", 1)) < VERSION:
+		# Read the schema version from the SAVED config, never from merged `data`:
+		# `data` starts from DEFAULTS which already carry VERSION, so a legacy
+		# file without meta/version would look current and skip every migration.
+		var loaded_version := int(_cfg.get_value("meta", "version", 1))
+		# Migrate v1 configs to enable fullscreen-on-launch by default (once).
+		if loaded_version < 2:
 			(data["video"] as Dictionary)["fullscreen"] = true
+			needs_save = true
+		# v2 -> v3: every pre-v3 profile keeps every legacy supporter ride.
+		# Before the paywall existed all rides were free; the old boot-time
+		# grandfather only revived the single saved ride (and could be farmed by
+		# selecting a locked ride during a config outage). This one-time marker
+		# grants all legacy product rides deterministically, and new installs
+		# (no settings.cfg yet) start at v3 with no legacy claim.
+		if loaded_version < 3:
+			if not (data.get("purchases") is Dictionary):
+				data["purchases"] = {}
+			(data["purchases"] as Dictionary)["legacy_rides"] = true
+			needs_save = true
+		if loaded_version < VERSION:
 			needs_save = true
 	else:
 		if FileAccess.file_exists(PATH):
@@ -400,6 +424,7 @@ func _save() -> void:
 		for key in (data[section] as Dictionary).keys():
 			_cfg.set_value(section, key, data[section][key])
 	var err := _cfg.save(PATH)
+	last_save_ok = (err == OK)
 	if err != OK:
 		# Silent settings loss on full disk / Web quota rejection used to be invisible.
 		push_warning("Settings: could not write %s (err=%d) — changes are session-only" % [PATH, err])
@@ -527,6 +552,13 @@ func player_color() -> String:
 
 func preferred_vehicle() -> String:
 	return VehicleRegistry.sanitize_preference(str(get_value("gameplay", "vehicle", "auto")))
+
+
+## One-time legacy entitlement marker written by the v2 -> v3 migration.
+## Pre-paywall profiles owned every ride; MainMenu turns this into
+## `grandfathered` refs for every supporter product on load.
+func legacy_rides_entitled() -> bool:
+	return bool(get_value("purchases", "legacy_rides", false))
 
 
 func quality_multiplier() -> float:

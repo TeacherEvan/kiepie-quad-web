@@ -40,6 +40,14 @@ module.exports = async (req, res) => {
 	let tx = null;
 	try {
 		const r = await paystackFetch('/transaction/verify/' + encodeURIComponent(body.reference), SECRET());
+		// 4xx with {status:false} means an unknown reference (invalid receipt);
+		// 429/5xx is a transient Paystack outage and must surface as 502, not as
+		// "payment not found".
+		if (typeof r.status === 'number' && (r.status === 429 || r.status >= 500)) {
+			logLine('verify_upstream_error', { status: r.status });
+			sendJson(res, 502, { ok: false, error: 'Verification is temporarily unavailable' });
+			return;
+		}
 		const j = await r.json();
 		tx = j && j.status === true ? j.data : null;
 	} catch (e) {
