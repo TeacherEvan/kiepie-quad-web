@@ -29,6 +29,10 @@ var _host: Node3D = null
 var _bike: VehicleBody3D = null
 var _settings: Node = null
 var _horn_anchor: Node3D = null
+var _horn_mat: StandardMaterial3D = null
+var _horn_glow_energy := 1.55
+var _horn_glow_color := Color(1.0, 0.93, 0.62)
+var _glow_t := 0.0
 
 var _last_clip := ""
 var _charge_cd := 0.0
@@ -75,6 +79,14 @@ func _ready() -> void:
 	_base_rot = rotation
 	_base_scale = scale
 	_horn_anchor = find_child("HornTip", true, false) as Node3D
+	if _horn_anchor is MeshInstance3D:
+		var hm := _horn_anchor as MeshInstance3D
+		if hm.mesh != null and hm.mesh.get_surface_count() > 0:
+			var base_mat: Material = hm.get_active_material(0)
+			if base_mat is StandardMaterial3D:
+				_horn_mat = (base_mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+				_horn_mat.resource_name = "HornGlow"
+				hm.material_override = _horn_mat
 	for candidate in find_children("*", "AnimationPlayer", true, false):
 		if candidate is AnimationPlayer:
 			_anim = candidate as AnimationPlayer
@@ -214,6 +226,21 @@ func _physics_process(delta: float) -> void:
 		_reduced = bool(_settings.call("reduced_motion"))
 	var motion_scale := 0.30 if _reduced else 1.0
 
+	_glow_t = fmod(_glow_t + dt, TAU * 10.0)
+	if _horn_mat != null:
+		var target_e := 1.55 if _reduced else (1.45 + 0.25 * sin(_glow_t * 2.6))
+		var target_c := Color(1.0, 0.93, 0.62)
+		if _boom_cd > 0.0:
+			target_e = 4.2
+			target_c = Color(1.0, 0.72, 0.94)
+		elif _charge_cd > 0.0:
+			target_e = 3.6
+			target_c = Color(0.65, 0.96, 1.0)
+		_horn_glow_energy = _exp_decay(_horn_glow_energy, target_e, 10.0, dt)
+		_horn_glow_color = _horn_glow_color.lerp(target_c, 1.0 - exp(-10.0 * dt))
+		_horn_mat.emission = _horn_glow_color
+		_horn_mat.emission_energy_multiplier = _horn_glow_energy
+
 	var speed := 0.0
 	var fwd_speed := 0.0
 	var steer := 0.0
@@ -315,6 +342,14 @@ func _physics_process(delta: float) -> void:
 					var hoof_pos := _host.global_position + _host.global_transform.basis.x * side \
 							- _host.global_transform.basis.z * 0.20 + Vector3(0.0, 0.06, 0.0)
 					VFX.roost(_fx_parent(), hoof_pos, _host.global_transform.basis.z)
+					if speed > 5.0 or turbo:
+						VFX._particle(_fx_parent(), hoof_pos + Vector3(0.0, 0.04, 0.0),
+								4, 0.35, Vector3.UP, 38.0, 1.2, 3.0, [
+									Color(1.0, 0.94, 0.68, 0.95),
+									Color(1.0, 0.48, 0.88, 0.78),
+									Color(0.45, 0.90, 1.0, 0.0),
+								], 0.14, Vector3(0.0, 0.6, 0.0), true,
+								{"tex": "flare", "quad": 0.24, "explosiveness": 0.9})
 
 	# Action lockouts: boom (wings open) takes priority over charge (wings closed).
 	# Never stack _action_cd sequentially after _charge_cd or _boom_cd.

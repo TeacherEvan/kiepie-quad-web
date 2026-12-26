@@ -80,14 +80,17 @@ def main() -> None:
     tx = (SW - tw) // 2 - bbox[0]
     ty = int(SH * 0.42 - th / 2) - bbox[1]
 
-    # Thick deep royal-plum outer branded outline for crisp legibility on pearl coat
+    # Thick deep royal-plum outer branded outline for crisp legibility on pearl coat;
+    # second heavier dark-plum interior fill eliminates any sub-pixel pinhole inside 'a'.
     outline = Image.new("RGBA", (SW, SH), (0, 0, 0, 0))
     odraw = ImageDraw.Draw(outline)
+    odraw.text((tx, ty), text, font=font, fill=(26, 4, 42, 255),
+               stroke_width=76, stroke_fill=(26, 4, 42, 255))
     odraw.text((tx, ty), text, font=font, fill=(32, 4, 48, 255),
                stroke_width=stroke_w, stroke_fill=(32, 4, 48, 255))
     img = Image.alpha_composite(img, outline)
 
-    # Gleaming sunlit-gold top bevel -> hot-rose-magenta -> royal-violet gradient
+    # Gleaming sunlit-champagne top highlight -> rose-gold -> hot-magenta -> royal-violet
     grad = Image.new("RGBA", (SW, SH), (0, 0, 0, 0))
     gpx = grad.load()
     y0 = max(0, ty + bbox[1])
@@ -98,18 +101,18 @@ def main() -> None:
         if t < 0.24:
             k = t / 0.24
             r = 255
-            g = int(244 - 72 * k)
-            b = int(146 - 10 * k)
-        elif t < 0.56:
-            k = (t - 0.24) / 0.32
+            g = int(248 - 70 * k)
+            b = int(170 - 18 * k)
+        elif t < 0.58:
+            k = (t - 0.24) / 0.34
             r = 255
-            g = int(172 - 120 * k)
-            b = int(136 + 52 * k)
+            g = int(178 - 122 * k)
+            b = int(152 + 26 * k)
         else:
-            k = (t - 0.56) / 0.44
-            r = int(255 - 118 * k)
-            g = int(52 - 18 * k)
-            b = int(188 + 67 * k)
+            k = (t - 0.58) / 0.42
+            r = int(255 - 127 * k)
+            g = int(56 - 18 * k)
+            b = int(178 + 67 * k)
         for x in range(SW):
             gpx[x, y] = (r, g, b, 255)
 
@@ -121,7 +124,7 @@ def main() -> None:
     fill_layer.paste(grad, (0, 0), mask)
     img = Image.alpha_composite(img, fill_layer)
 
-    # Smooth tapered golden calligraphic flourish + 4-point sparkle stars
+    # Smooth tapered golden calligraphic flourish + bold 4-point sparkle stars
     decor = Image.new("RGBA", (SW, SH), (0, 0, 0, 0))
     ddraw = ImageDraw.Draw(decor)
     sy = min(SH - 210, ty + bbox[3] + 58)
@@ -132,13 +135,13 @@ def main() -> None:
         (SW * 0.90, sy - 34),
         steps=220,
     )
-    _draw_tapered_ribbon(ddraw, swoosh_pts, 24, 42, 20, (36, 6, 52, 255))
-    _draw_tapered_ribbon(ddraw, swoosh_pts, 10, 23, 8, (255, 222, 88, 255))
+    _draw_tapered_ribbon(ddraw, swoosh_pts, 28, 48, 22, (36, 6, 52, 255))
+    _draw_tapered_ribbon(ddraw, swoosh_pts, 13, 27, 10, (255, 228, 96, 255))
 
     for sx, s_y, sr_out, sr_in, col in (
-        (SW * 0.14, SH * 0.21, 82, 48, (255, 226, 98, 255)),
-        (SW * 0.87, SH * 0.22, 74, 44, (255, 84, 182, 255)),
-        (SW * 0.82, SH * 0.80, 62, 36, (108, 224, 255, 255)),
+        (SW * 0.14, SH * 0.21, 96, 58, (255, 232, 108, 255)),
+        (SW * 0.87, SH * 0.22, 86, 52, (255, 72, 184, 255)),
+        (SW * 0.82, SH * 0.80, 74, 44, (108, 232, 255, 255)),
     ):
         _draw_sparkle(ddraw, sx, s_y, sr_out, (36, 6, 52, 255))
         _draw_sparkle(ddraw, sx, s_y, sr_in, col)

@@ -46,11 +46,13 @@ var _outer_ring: MeshInstance3D = null
 var _countdown_ring: MeshInstance3D = null
 var _rune_ring: Node3D = null
 var _target_beacon: MeshInstance3D = null
+var _flight_aura: MeshInstance3D = null
 var _light: OmniLight3D = null
 
 static var _body_mesh: CapsuleMesh = null
 static var _wing_mesh: BoxMesh = null
 static var _horn_mesh: CylinderMesh = null
+static var _aura_mesh: SphereMesh = null
 static var _spark_mesh: SphereMesh = null
 static var _spark_ramp: GradientTexture1D = null
 static var _star_ramp: GradientTexture1D = null
@@ -218,6 +220,23 @@ static func _ensure_meshes() -> void:
 	pcm.height = 21.0
 	pcm.radial_segments = 12
 	_pillar_core_mesh = pcm
+
+	var am := SphereMesh.new()
+	am.radius = 1.0
+	am.height = 2.0
+	am.radial_segments = 14
+	am.rings = 8
+	var amat := StandardMaterial3D.new()
+	amat.albedo_color = Color(1.0, 0.62, 0.92, 0.24)
+	amat.emission_enabled = true
+	amat.emission = Color(1.0, 0.48, 0.88)
+	amat.emission_energy_multiplier = 2.6
+	amat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	amat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	amat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	amat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	am.material = amat
+	_aura_mesh = am
 
 
 func setup(p_owner_id: String, p_owner_node: Node, p_target_pos: Vector3,
@@ -484,6 +503,13 @@ func _build_flight() -> void:
 		add_child(_star_trail)
 		_star_trail.emitting = true
 
+		_flight_aura = MeshInstance3D.new()
+		_flight_aura.name = "FlightAura"
+		_flight_aura.mesh = _aura_mesh
+		_flight_aura.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_flight_aura.scale = Vector3(1.15, 0.55, 1.35)
+		add_child(_flight_aura)
+
 	if Settings.quality_multiplier() >= 0.5:
 		_light = OmniLight3D.new()
 		_light.name = "BoomLight"
@@ -518,6 +544,9 @@ func _exit_tree() -> void:
 		var model := owner_node.get_node_or_null("Model") if is_instance_valid(owner_node) else null
 		if model != null and model.has_method("on_boom_land"):
 			model.call("on_boom_land")
+	if is_instance_valid(_flight_aura):
+		_flight_aura.queue_free()
+	_flight_aura = null
 	_end_owner_flight(false)
 	_release_light()
 	_release_telegraph()
@@ -566,6 +595,11 @@ func _physics_process(delta: float) -> void:
 				if str(wing.name).begins_with("FlightWing"):
 					(wing as Node3D).scale.y = flap
 
+	if is_instance_valid(_flight_aura):
+		var dive := clampf((t - 0.45) / 0.55, 0.0, 1.0)
+		var pulse_a := 1.0 + 0.10 * sin(_age * 18.0)
+		_flight_aura.scale = Vector3(1.15 + 0.45 * dive, 0.55 + 0.25 * dive, 1.35 + 0.55 * dive) * pulse_a
+
 	if is_instance_valid(_light):
 		var dive_boost := clampf((t - 0.62) / 0.38, 0.0, 1.0)
 		_light.light_energy = lerpf(3.4, 8.2, dive_boost)
@@ -596,6 +630,9 @@ func _detonate() -> void:
 		remove_from_group("meteor_strike")
 	_release_light()
 	_release_telegraph()
+	if is_instance_valid(_flight_aura):
+		_flight_aura.queue_free()
+		_flight_aura = null
 	if is_instance_valid(_trail):
 		_trail.emitting = false
 	if is_instance_valid(_star_trail):
