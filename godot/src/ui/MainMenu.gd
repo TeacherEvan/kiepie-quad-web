@@ -326,8 +326,11 @@ func _apply_responsive_layout(vp: Vector2, margin: MarginContainer = null) -> vo
 		_play_row.vertical = vp.x <= 480.0
 		_play_row.add_theme_constant_override("separation", 8 if compact else 10)
 	if _window_pad != null:
-		_window_pad.set("theme_override_constants/margin_left", 10 if compact else 18)
-		_window_pad.set("theme_override_constants/margin_right", 10 if compact else 18)
+		var wm_lr := 10 if compact else 18
+		if vp.x > 640.0:
+			wm_lr = maxi(wm_lr, int((vp.x - 600.0) * 0.5))
+		_window_pad.set("theme_override_constants/margin_left", wm_lr)
+		_window_pad.set("theme_override_constants/margin_right", wm_lr)
 		_window_pad.set("theme_override_constants/margin_top", 6 if very_short else (10 if short else 14))
 		_window_pad.set("theme_override_constants/margin_bottom", 6 if very_short else (10 if short else 14))
 	if _play_mode_hint != null:
