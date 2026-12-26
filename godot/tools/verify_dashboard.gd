@@ -5,6 +5,11 @@ extends SceneTree
 
 var _fail := 0
 
+const PATH_CARD_VBOX := "SafeMargin/Scroll/ScrollBox/Card/VBox"
+const PATH_WINDOWS := "WindowLayer/WindowScroll/WindowPad/WindowStack"
+const PATH_PLAY_VBOX := PATH_WINDOWS + "/PlayWindow/VBox"
+const PATH_MENU_VBOX := PATH_WINDOWS + "/MenuWindow/VBox"
+
 
 func _check(condition: bool, label: String) -> void:
 	if condition:
@@ -201,7 +206,7 @@ func _initialize() -> void:
 	_check(not showcase.visible and card.visible and vp.render_target_update_mode == SubViewport.UPDATE_DISABLED,
 			"Clicking BtnPreviewClose closes ShowcaseCard, restores Card, and disables PreviewViewport")
 
-	var btn_extra_games := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/BtnExtraGames") as Button
+	var btn_extra_games := mm.get_node_or_null(PATH_MENU_VBOX + "/BtnExtraGames") as Button
 	_check(btn_extra_games != null and btn_extra_games.visible and btn_extra_games.text == "EXTRA GAMES",
 			"BtnExtraGames exists, is visible, and has EXTRA GAMES label")
 	_check(btn_extra_games != null and btn_extra_games.focus_mode == Control.FOCUS_ALL
@@ -209,6 +214,83 @@ func _initialize() -> void:
 			"BtnExtraGames has FOCUS_ALL + focus stylebox")
 	_check(str(mm.call("_extra_games_url")) == "https://shape-keeper.vercel.app",
 			"BtnExtraGames targets canonical ShapeKeeper URL")
+
+	# 9. Plastic-surgery dashboard: the primary card stays slim and secondary
+	#    features live in parent windows (PLAY / MENU) opened from launchers.
+	var btn_menu := mm.get_node_or_null(PATH_CARD_VBOX + "/HeaderRow/BtnMenu") as Button
+	var btn_play_online := mm.get_node_or_null(PATH_CARD_VBOX + "/PlayRow/BtnPlayOnline") as Button
+	var window_layer := mm.get_node_or_null("WindowLayer") as Control
+	var play_window := mm.get_node_or_null(PATH_WINDOWS + "/PlayWindow") as Control
+	var menu_window := mm.get_node_or_null(PATH_WINDOWS + "/MenuWindow") as Control
+	var btn_play_close := mm.get_node_or_null(PATH_PLAY_VBOX + "/TopRow/BtnPlayClose") as Button
+	var btn_menu_close := mm.get_node_or_null(PATH_MENU_VBOX + "/TopRow/BtnMenuClose") as Button
+	var play_hint := mm.get_node_or_null(PATH_PLAY_VBOX + "/PlayModeHint") as Label
+	var menu_settings := mm.get_node_or_null(PATH_MENU_VBOX + "/BtnSettings") as Button
+	var menu_extras := mm.get_node_or_null(PATH_MENU_VBOX + "/BtnExtraGames") as Button
+	var menu_install := mm.get_node_or_null(PATH_MENU_VBOX + "/BtnInstall") as Button
+	var menu_support := mm.get_node_or_null(PATH_MENU_VBOX + "/BtnSupport") as Button
+	var menu_donate := mm.get_node_or_null(PATH_MENU_VBOX + "/BtnDonate") as Button
+	var menu_pay_status := mm.get_node_or_null(PATH_MENU_VBOX + "/PayStatus") as Label
+	var play_solo := mm.get_node_or_null(PATH_PLAY_VBOX + "/BtnSoloArena") as Button
+	var play_create := mm.get_node_or_null(PATH_PLAY_VBOX + "/BtnCreate") as Button
+	var play_join_auto := mm.get_node_or_null(PATH_PLAY_VBOX + "/BtnJoinAuto") as Button
+	var play_join_row := mm.get_node_or_null(PATH_PLAY_VBOX + "/JoinRow") as Control
+	var play_join_code := mm.get_node_or_null(PATH_PLAY_VBOX + "/JoinRow/BtnJoinCode") as Button
+	var play_code := mm.get_node_or_null(PATH_PLAY_VBOX + "/JoinRow/CodeField") as LineEdit
+	_check(window_layer != null and not window_layer.visible and play_window != null and not play_window.visible
+			and menu_window != null and not menu_window.visible,
+			"Dashboard boots with WindowLayer, PlayWindow and MenuWindow hidden")
+	_check(btn_menu != null and btn_play_online != null,
+			"Dashboard keeps MENU and PLAY ONLINE launchers")
+	var leaked_controls := 0
+	for p in [PATH_CARD_VBOX + "/BtnSettings", PATH_CARD_VBOX + "/BtnExtraGames", PATH_CARD_VBOX + "/BtnInstall",
+			PATH_CARD_VBOX + "/BtnSupport", PATH_CARD_VBOX + "/BtnDonate", PATH_CARD_VBOX + "/BtnSoloArena",
+			PATH_CARD_VBOX + "/BtnCreate", PATH_CARD_VBOX + "/BtnJoinAuto", PATH_CARD_VBOX + "/JoinRow"]:
+		if mm.get_node_or_null(str(p)) != null:
+			leaked_controls += 1
+	_check(leaked_controls == 0,
+			"Dashboard card carries zero secondary feature controls (leaked=%d)" % leaked_controls)
+	_check(menu_settings != null and menu_extras != null and menu_install != null
+			and menu_support != null and menu_donate != null and menu_pay_status != null,
+			"MenuWindow parents Settings, Extra Games, Install, PayStatus, Support and Donate")
+	_check(play_solo != null and play_create != null and play_join_auto != null
+			and play_join_code != null and play_join_row != null and play_code != null,
+			"PlayWindow parents Solo Arena, Create Lobby, Join Auto and Join-by-code")
+	btn_menu.pressed.emit()
+	await process_frame
+	_check(window_layer.visible and menu_window.visible and not play_window.visible
+			and bool(mm.call("is_menu_window_open")),
+			"Clicking BtnMenu opens the MENU parent window")
+	btn_play_online.pressed.emit()
+	await process_frame
+	_check(window_layer.visible and play_window.visible and not menu_window.visible
+			and bool(mm.call("is_play_window_open")),
+			"Clicking BtnPlayOnline opens the PLAY parent window and closes MENU")
+	btn_play_close.pressed.emit()
+	await process_frame
+	_check(not window_layer.visible and not play_window.visible and not menu_window.visible
+			and not bool(mm.call("is_play_window_open")),
+			"Clicking BtnPlayClose closes the PLAY window and hides WindowLayer")
+	btn_menu.pressed.emit()
+	await process_frame
+	mm.call("_on_back_requested")
+	await process_frame
+	_check(not window_layer.visible and not bool(mm.call("is_menu_window_open")),
+			"Back request closes the open MENU window")
+	mm.call("select_game_mode", "death_race")
+	await process_frame
+	_check(play_hint != null and play_hint.text.find("DEATH RACE") >= 0,
+			"PlayWindow mode hint follows the selected game mode")
+	mm.call("select_game_mode", "battle_royale")
+	await process_frame
+	_check(play_window.get_combined_minimum_size().x <= 366.0
+			and menu_window.get_combined_minimum_size().x <= 366.0,
+			"PlayWindow/MenuWindow fit 390px portrait (play=%.1f menu=%.1f)" % [
+				play_window.get_combined_minimum_size().x, menu_window.get_combined_minimum_size().x])
+	for b in [btn_menu, btn_play_online, btn_play_close, btn_menu_close, menu_settings,
+			menu_extras, play_solo, play_create, play_join_auto, play_join_code]:
+		_check(b != null and b.focus_mode == Control.FOCUS_ALL and b.get_theme_stylebox("focus") != null,
+				"Parent-window control %s has FOCUS_ALL + focus stylebox" % (b.name if b != null else "null"))
 
 	mm.queue_free()
 	await process_frame

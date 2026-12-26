@@ -17,6 +17,7 @@ Navigation hub for every doc in this repository. Start here.
 
 | Doc | What it covers |
 | --- | --- |
+| [audits/kiepie-quad-surgical-audit-2026-12-26.md](audits/kiepie-quad-surgical-audit-2026-12-26.md) | Dashboard plastic surgery 2026-12-26: slim card (20 → 10 children) + `WindowLayer` parent windows (`PlayWindow`/`MenuWindow`), back/Esc closing, 600 px window cap — gates 36/36, bundle redeployed |
 | [audits/kiepie-quad-surgical-audit-2026-12-25.md](audits/kiepie-quad-surgical-audit-2026-12-25.md) | Surgical audit 2026-12-25 (89 → 91/100, LOW): red payment gate, stale web bundle (EvanSkeleton gate), paywall handshake budget — all fixed and redeployed |
 | [audits/kiepie-quad-surgical-audit-2026-12-24.md](audits/kiepie-quad-surgical-audit-2026-12-24.md) | Payment-surface audit 2026-12-24: dead PayPal rail dropped, EvanSkeleton $10/R200 unlock added (export follow-up closed 2026-12-25) |
 | [audits/kiepie-quad-surgical-audit-2026-12-07.md](audits/kiepie-quad-surgical-audit-2026-12-07.md) | 10-lens audit & remediation 2026-12-07 (67 → 84/100): paywall FSM, purchase retention, HUD/track/offline-PWA fixes |

@@ -91,9 +91,9 @@ func _run() -> void:
 		var mm := mm_ps.instantiate() as Control
 		root.add_child(mm)
 		await process_frame
-		var pay_status := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/PayStatus") as Label
-		var btn_sup := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/BtnSupport") as Button
-		var btn_don := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/BtnDonate") as Button
+		var pay_status := mm.get_node_or_null("WindowLayer/WindowScroll/WindowPad/WindowStack/MenuWindow/VBox/PayStatus") as Label
+		var btn_sup := mm.get_node_or_null("WindowLayer/WindowScroll/WindowPad/WindowStack/MenuWindow/VBox/BtnSupport") as Button
+		var btn_don := mm.get_node_or_null("WindowLayer/WindowScroll/WindowPad/WindowStack/MenuWindow/VBox/BtnDonate") as Button
 		var vs := mm.get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/VehicleRow/VehicleSelect") as OptionButton
 		_check(pay_status != null and not pay_status.visible, "PayStatus starts hidden before config")
 		_check(btn_sup != null and not btn_sup.visible, "BtnSupport starts hidden before config")
