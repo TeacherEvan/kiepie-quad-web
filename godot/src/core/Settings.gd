@@ -59,6 +59,9 @@ const QUALITY_PRESETS := {
 
 var data: Dictionary = {}
 var _cfg := ConfigFile.new()
+## Result of the last settings.cfg write. Entitlement persistence checks this
+## so a rejected write (full disk / Web quota) is not mistaken for a save.
+var last_save_ok := true
 var _web_back_installed := false
 var _back_poll_accum := 0.0
 var _scale_pending := false
@@ -364,13 +367,20 @@ func _load() -> void:
 	for section in DEFAULTS.keys():
 		data[section] = (DEFAULTS[section] as Dictionary).duplicate(true)
 	var needs_save := false
+	# Godot 4.3's ConfigFile.load() MERGES into existing content (it has no
+	# keep_values flag yet), so a reused _cfg would carry stale keys/sections
+	# from the previous file — start from a clean instance every load.
+	_cfg = ConfigFile.new()
 	if _cfg.load(PATH) == OK:
 		for section in _cfg.get_sections():
 			if not data.has(section):
 				data[section] = {}
 			for key in _cfg.get_section_keys(section):
 				data[section][key] = _cfg.get_value(section, key)
-		var loaded_version := int((data.get("meta", {}) as Dictionary).get("version", 1))
+		# Read the schema version from the SAVED config, never from merged `data`:
+		# `data` starts from DEFAULTS which already carry VERSION, so a legacy
+		# file without meta/version would look current and skip every migration.
+		var loaded_version := int(_cfg.get_value("meta", "version", 1))
 		# Migrate v1 configs to enable fullscreen-on-launch by default (once).
 		if loaded_version < 2:
 			(data["video"] as Dictionary)["fullscreen"] = true
@@ -414,6 +424,7 @@ func _save() -> void:
 		for key in (data[section] as Dictionary).keys():
 			_cfg.set_value(section, key, data[section][key])
 	var err := _cfg.save(PATH)
+	last_save_ok = (err == OK)
 	if err != OK:
 		# Silent settings loss on full disk / Web quota rejection used to be invisible.
 		push_warning("Settings: could not write %s (err=%d) — changes are session-only" % [PATH, err])

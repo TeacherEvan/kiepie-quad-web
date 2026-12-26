@@ -680,9 +680,10 @@ func _pay_merge_ref(pid: String, ref: String) -> bool:
 	return true
 
 
-func _pay_save_state() -> void:
+func _pay_save_state() -> bool:
 	Settings.set_value("purchases", "refs", _pay_refs)
-	_pay_write_js_refs()
+	var mirror_ok := _pay_write_js_refs()
+	return Settings.last_save_ok or mirror_ok
 
 
 func _pay_read_js_refs() -> Dictionary:
@@ -699,10 +700,11 @@ func _pay_read_js_refs() -> Dictionary:
 	return out
 
 
-func _pay_write_js_refs() -> void:
+func _pay_write_js_refs() -> bool:
 	if not (OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge")):
-		return
-	JavaScriptBridge.eval("window.__kiepieWritePurchases && window.__kiepieWritePurchases(" + JSON.stringify(_pay_refs) + ");", true)
+		return false
+	var wrote: Variant = JavaScriptBridge.eval("window.__kiepieWritePurchases ? window.__kiepieWritePurchases(" + JSON.stringify(_pay_refs) + ") : false", true)
+	return wrote is bool and bool(wrote)
 
 
 func _pay_sync_state() -> void:
@@ -731,7 +733,7 @@ func _pay_install_js() -> void:
   };
   window.__kiepieWritePurchases = (refs) => {
     try {
-      if (!refs || typeof refs !== "object" || Array.isArray(refs)) return;
+      if (!refs || typeof refs !== "object" || Array.isArray(refs)) return false;
       // Merge — never replace — so a stale tab or an upgrade can't drop a
       // restored/purchased ride that another tab just wrote.
       let existing = {};
@@ -745,7 +747,8 @@ func _pay_install_js() -> void:
         if (typeof k === "string" && k.length > 0 && typeof v === "string" && v.length > 0) existing[k] = v;
       }
       window.localStorage.setItem(window.__kiepiePurchasesKey, JSON.stringify(existing));
-    } catch (_) {}
+      return true;
+    } catch (_) { return false; }
   };
   window.__kiepiePayStart = () => {
     window.__kiepiePayResult = "";
@@ -857,8 +860,10 @@ func _pay_handle_result(res: String) -> void:
 			_pay_refs[pid] = pref
 			_unlocked[pid] = true
 			unlocked_pid = pid
-			_pay_save_state()
-			if OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):
+			# Only drop the pending receipt once at least one durable store
+			# (Settings or the localStorage mirror) actually holds the
+			# entitlement; otherwise keep it so the next boot can re-verify.
+			if _pay_save_state() and OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):
 				JavaScriptBridge.eval("window.__kiepiePayClearPending && window.__kiepiePayClearPending();", true)
 	elif str(d.get("pending_status", "")) == "invalid":
 		if OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):

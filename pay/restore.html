@@ -81,16 +81,20 @@ function restore() {
   $('go').disabled = true;
   fail('');
   $('ok').textContent = '';
+  // A stalled connection must never leave the button disabled forever.
+  var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 20000) : null;
+  function done() { if (timer) clearTimeout(timer); busy = false; $('go').disabled = false; }
   fetch('/api/paystack/restore', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ reference: ref })
+    body: JSON.stringify({ reference: ref }),
+    signal: ctrl ? ctrl.signal : undefined
   }).then(function (r) {
     if (!r.ok) throw new Error('http_' + r.status);
     return r.json();
   }).then(function (j) {
-    busy = false;
-    $('go').disabled = false;
+    done();
     if (!j || !j.ok || !j.valid || !j.product) {
       fail('No completed payment matched that reference. Check the reference or the email used at checkout.');
       return;
@@ -101,13 +105,18 @@ function restore() {
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) refs = parsed;
     } catch (_) { refs = {}; }
     refs[j.product] = j.reference || ref;
-    try { window.localStorage.setItem(KEY, JSON.stringify(refs)); } catch (_) {}
+    var saved = false;
+    try { window.localStorage.setItem(KEY, JSON.stringify(refs)); saved = true; } catch (_) { saved = false; }
+    if (!saved) {
+      // Never claim success when the entitlement was not actually stored.
+      fail('Payment verified, but this browser blocked saving the unlock. Allow site data for this page and tap RESTORE again.');
+      return;
+    }
     $('err').textContent = '';
     $('ok').textContent = (NAMES[j.product] || 'Your ride') + ' restored — open the game to ride it.';
     $('back').hidden = false;
   }).catch(function () {
-    busy = false;
-    $('go').disabled = false;
+    done();
     fail('Connection problem — your payment is safe with Paystack. Try again in a minute.');
   });
 }

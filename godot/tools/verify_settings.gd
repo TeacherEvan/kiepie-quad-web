@@ -142,6 +142,23 @@ func _run() -> void:
 	_check(not bool(settings.call("get_value", "video", "fullscreen", true)),
 			"v2 -> v3 migration does not reset the v2 fullscreen preference")
 
+	# Legacy config with NO meta/version key (e.g. a partially written or very
+	# early settings.cfg) must still be treated as pre-v3: read the version from
+	# the saved config, not from DEFAULTS (which already say VERSION).
+	var v0 := ConfigFile.new()
+	v0.set_value("video", "fullscreen", false)
+	v0.set_value("gameplay", "display_name", "NO META RIDER")
+	v0.save(SAV)
+	settings.call("_load")
+	_check(int(settings.call("get_value", "meta", "version", 0)) == 3,
+			"versionless legacy config is migrated to schema version 3")
+	_check(bool(settings.call("legacy_rides_entitled")),
+			"versionless legacy config grants legacy supporter rides")
+	_check(bool(settings.call("get_value", "video", "fullscreen", false)),
+			"versionless legacy config applies the v1 fullscreen migration")
+	_check(str(settings.call("display_name")) == "NO META RIDER",
+			"versionless legacy config preserves player preferences")
+
 	# Fresh install (no settings.cfg): v3 with no legacy claim.
 	if FileAccess.file_exists(SAV):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAV))

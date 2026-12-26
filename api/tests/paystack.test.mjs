@@ -615,3 +615,107 @@ test('pay/restore.html: valid receipt reference restores into localStorage and s
 	assert.equal(byId.back.hidden, false);
 	assert.match(byId.ok.textContent, /EVAN THE SKELETON/);
 });
+
+test('restore: refunded or disputed transactions (status reversed / reversal pending) never restore', async () => {
+	const prevSecret = process.env.PAYSTACK_SECRET_KEY;
+	const prevRate = process.env.KIEPIE_RATE_DISABLE;
+	const prevFetch = globalThis.fetch;
+	process.env.PAYSTACK_SECRET_KEY = 'test-secret';
+	process.env.KIEPIE_RATE_DISABLE = '1';
+	const ref = 'kp-evan-ZAR-' + 'd'.repeat(32);
+	try {
+		for (const status of ['reversed', 'reversal pending']) {
+			globalThis.fetch = async () => ({
+				json: async () => ({ status: true, data: { status, amount: 20000, currency: 'ZAR', reference: ref } }),
+			});
+			const res = mockRes();
+			await restore({ method: 'POST', headers: {}, body: { reference: ref } }, res);
+			assert.equal(res.statusCode, 200);
+			assert.equal(JSON.parse(res.body).valid, false, status + ' must not restore');
+		}
+	} finally {
+		globalThis.fetch = prevFetch;
+		restoreEnv('PAYSTACK_SECRET_KEY', prevSecret);
+		restoreEnv('KIEPIE_RATE_DISABLE', prevRate);
+	}
+});
+
+test('restore/verify: transient Paystack 429/5xx answer 502 (not "payment not found"); unknown reference stays invalid', async () => {
+	const prevSecret = process.env.PAYSTACK_SECRET_KEY;
+	const prevRate = process.env.KIEPIE_RATE_DISABLE;
+	const prevFetch = globalThis.fetch;
+	process.env.PAYSTACK_SECRET_KEY = 'test-secret';
+	process.env.KIEPIE_RATE_DISABLE = '1';
+	const ref = 'kp-evan-ZAR-' + 'e'.repeat(32);
+	try {
+		for (const code of [429, 500, 503]) {
+			globalThis.fetch = async () => ({
+				status: code,
+				json: async () => ({ status: false, message: 'upstream error' }),
+			});
+			const res = mockRes();
+			await restore({ method: 'POST', headers: {}, body: { reference: ref } }, res);
+			assert.equal(res.statusCode, 502, 'HTTP ' + code + ' must surface as a transient 502');
+			assert.equal(JSON.parse(res.body).ok, false);
+		}
+		// Paystack answers an unknown reference with 400 {status:false}: that is
+		// a legitimately invalid receipt, not an outage.
+		globalThis.fetch = async () => ({
+			status: 400,
+			json: async () => ({ status: false, message: 'Transaction reference not found' }),
+		});
+		const notFound = mockRes();
+		await restore({ method: 'POST', headers: {}, body: { reference: ref } }, notFound);
+		assert.equal(notFound.statusCode, 200);
+		assert.equal(JSON.parse(notFound.body).valid, false);
+
+		// verify.js shares the same transient-error handling.
+		globalThis.fetch = async () => ({ status: 500, json: async () => ({ status: false }) });
+		const vres = mockRes();
+		await verify({ method: 'POST', headers: {}, body: { reference: ref } }, vres);
+		assert.equal(vres.statusCode, 502);
+		assert.equal(JSON.parse(vres.body).ok, false);
+	} finally {
+		globalThis.fetch = prevFetch;
+		restoreEnv('PAYSTACK_SECRET_KEY', prevSecret);
+		restoreEnv('KIEPIE_RATE_DISABLE', prevRate);
+	}
+});
+
+test('pay/restore.html: reports a blocked localStorage write instead of claiming success', async () => {
+	const html = fs.readFileSync(fileURLToPath(new URL('../../pay/restore.html', import.meta.url)), 'utf8');
+	const match = html.match(/<script>([\s\S]*?)<\/script>/);
+	assert.ok(match, 'restore.html must contain an inline <script>');
+	const ref = 'kp-lea-ZAR-' + 'b'.repeat(32);
+	const byId = {};
+	const makeEl = (id) => ({
+		id,
+		value: '',
+		textContent: '',
+		hidden: id === 'back',
+		disabled: false,
+		handlers: {},
+		addEventListener(type, fn) { (this.handlers[type] || (this.handlers[type] = [])).push(fn); },
+	});
+	const getEl = (id) => byId[id] || (byId[id] = makeEl(id));
+	const ctx = vm.createContext({
+		window: {
+			localStorage: {
+				getItem: () => null,
+				setItem: () => { throw new Error('QuotaExceededError'); },
+			},
+		},
+		document: { getElementById: getEl },
+		fetch: async () => ({ ok: true, json: async () => ({ ok: true, valid: true, product: 'lea', reference: ref }) }),
+		JSON,
+		console,
+	});
+	vm.runInContext(match[1], ctx);
+	byId.reference.value = ref;
+	byId.go.handlers.click[0]();
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.match(byId.err.textContent, /blocked saving the unlock/);
+	assert.equal(byId.ok.textContent, '');
+	assert.ok(!byId.back || byId.back.hidden === true, 'BACK TO THE GAME link must stay hidden');
+	assert.equal(byId.go.disabled, false);
+});

@@ -46,6 +46,14 @@ module.exports = async (req, res) => {
 	let tx = null;
 	try {
 		const r = await paystackFetch('/transaction/verify/' + encodeURIComponent(reference), SECRET());
+		// Paystack answers 4xx with {status:false} for an unknown reference (a
+		// normal invalid receipt), but 429/5xx are transient upstream failures —
+		// those must never be reported to the buyer as "no payment matched".
+		if (typeof r.status === 'number' && (r.status === 429 || r.status >= 500)) {
+			logLine('restore_upstream_error', { status: r.status });
+			sendJson(res, 502, { ok: false, error: 'Restore is temporarily unavailable' });
+			return;
+		}
 		const j = await r.json();
 		tx = j && j.status === true ? j.data : null;
 	} catch (e) {
