@@ -34,19 +34,49 @@ var _direction := Vector3.FORWARD
 var _charge: Node3D = null
 var _vortex: GPUParticles3D = null
 var _charge_ring: MeshInstance3D = null
+var _charge_inner_ring: MeshInstance3D = null
+var _charge_orb: MeshInstance3D = null
 var _beam: MeshInstance3D = null
 var _beam_core: MeshInstance3D = null
+var _beam_aura: MeshInstance3D = null
 var _light: OmniLight3D = null
 var _hit_nodes: Array[Node] = []
 var _ray: PhysicsRayQueryParameters3D = null
 
-static var _beam_mesh: BoxMesh = null
+static var _beam_mesh: ArrayMesh = null
 static var _beam_mat: StandardMaterial3D = null
-static var _beam_core_mesh: BoxMesh = null
+static var _beam_core_mesh: ArrayMesh = null
 static var _beam_core_mat: StandardMaterial3D = null
+static var _beam_aura_mesh: ArrayMesh = null
+static var _beam_aura_mat: StandardMaterial3D = null
 static var _spark_mesh: SphereMesh = null
 static var _spark_ramp: GradientTexture1D = null
 static var _ring_mesh: TorusMesh = null
+static var _inner_ring_mesh: TorusMesh = null
+static var _orb_mesh: SphereMesh = null
+
+
+static func _make_z_cylinder(radius: float, radial_segs: int = 12) -> ArrayMesh:
+	## Unit-length open cylinder aligned along local Z (-0.5 .. +0.5) so
+	## PlasmaBeam.scale.z == span matches the ray direction contract.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(radial_segs):
+		var a0 := TAU * float(i) / float(radial_segs)
+		var a1 := TAU * float(i + 1) / float(radial_segs)
+		var n0 := Vector3(cos(a0), sin(a0), 0.0)
+		var n1 := Vector3(cos(a1), sin(a1), 0.0)
+		var p00 := Vector3(n0.x * radius, n0.y * radius, -0.5)
+		var p01 := Vector3(n0.x * radius, n0.y * radius, 0.5)
+		var p10 := Vector3(n1.x * radius, n1.y * radius, -0.5)
+		var p11 := Vector3(n1.x * radius, n1.y * radius, 0.5)
+		st.set_normal(n0); st.add_vertex(p00)
+		st.set_normal(n1); st.add_vertex(p10)
+		st.set_normal(n1); st.add_vertex(p11)
+		st.set_normal(n0); st.add_vertex(p00)
+		st.set_normal(n1); st.add_vertex(p11)
+		st.set_normal(n0); st.add_vertex(p01)
+	return st.commit()
 
 
 static func _ensure_meshes() -> void:
@@ -55,10 +85,9 @@ static func _ensure_meshes() -> void:
 
 
 static func _bm_setup() -> void:
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.36, 0.36, 1.0)
+	var bm := _make_z_cylinder(0.18, 12)
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.62, 0.96, 1.0, 0.92)
+	mat.albedo_color = Color(0.56, 0.95, 1.0, 0.92)
 	mat.emission_enabled = true
 	mat.emission = Color(0.30, 0.84, 1.0)
 	mat.emission_energy_multiplier = 6.5
@@ -66,12 +95,11 @@ static func _bm_setup() -> void:
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	bm.material = mat
+	bm.surface_set_material(0, mat)
 	_beam_mesh = bm
 	_beam_mat = mat
 
-	var bcm := BoxMesh.new()
-	bcm.size = Vector3(0.14, 0.14, 1.0)
+	var bcm := _make_z_cylinder(0.075, 10)
 	var cmat := StandardMaterial3D.new()
 	cmat.albedo_color = Color(1.0, 0.98, 0.90, 0.98)
 	cmat.emission_enabled = true
@@ -81,9 +109,23 @@ static func _bm_setup() -> void:
 	cmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	cmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	cmat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	bcm.material = cmat
+	bcm.surface_set_material(0, cmat)
 	_beam_core_mesh = bcm
 	_beam_core_mat = cmat
+
+	var bam := _make_z_cylinder(0.32, 12)
+	var amat := StandardMaterial3D.new()
+	amat.albedo_color = Color(1.0, 0.44, 0.90, 0.40)
+	amat.emission_enabled = true
+	amat.emission = Color(0.96, 0.42, 0.92)
+	amat.emission_energy_multiplier = 4.2
+	amat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	amat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	amat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	amat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	bam.surface_set_material(0, amat)
+	_beam_aura_mesh = bam
+	_beam_aura_mat = amat
 
 	var sm := SphereMesh.new()
 	sm.radius = 0.055
@@ -120,6 +162,38 @@ static func _bm_setup() -> void:
 	rmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	rm.material = rmat
 	_ring_mesh = rm
+
+	var irm := TorusMesh.new()
+	irm.inner_radius = 0.13
+	irm.outer_radius = 0.18
+	irm.rings = 14
+	irm.ring_segments = 6
+	var irmat := StandardMaterial3D.new()
+	irmat.albedo_color = Color(1.0, 0.88, 0.44, 0.82)
+	irmat.emission_enabled = true
+	irmat.emission = Color(1.0, 0.82, 0.36)
+	irmat.emission_energy_multiplier = 4.5
+	irmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	irmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	irmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	irm.material = irmat
+	_inner_ring_mesh = irm
+
+	var om := SphereMesh.new()
+	om.radius = 0.09
+	om.height = 0.18
+	om.radial_segments = 8
+	om.rings = 4
+	var omat := StandardMaterial3D.new()
+	omat.albedo_color = Color(1.0, 0.96, 0.82, 0.94)
+	omat.emission_enabled = true
+	omat.emission = Color(0.85, 0.96, 1.0)
+	omat.emission_energy_multiplier = 6.2
+	omat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	omat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	omat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	om.material = omat
+	_orb_mesh = om
 
 
 func setup(p_owner_id: String, p_owner_node: Node, p_origin: Vector3,
@@ -197,6 +271,18 @@ func _build_charge() -> void:
 	_charge_ring.position.z = -0.55
 	_charge.add_child(_charge_ring)
 	if not Settings.reduced_motion() and Settings.quality_multiplier() > 0.0:
+		_charge_inner_ring = MeshInstance3D.new()
+		_charge_inner_ring.name = "ChargeRingInner"
+		_charge_inner_ring.mesh = _inner_ring_mesh
+		_charge_inner_ring.rotation_degrees.x = 90.0
+		_charge_inner_ring.position.z = -0.55
+		_charge.add_child(_charge_inner_ring)
+		_charge_orb = MeshInstance3D.new()
+		_charge_orb.name = "ChargeOrb"
+		_charge_orb.mesh = _orb_mesh
+		_charge_orb.position.z = -0.55
+		_charge.add_child(_charge_orb)
+	if not Settings.reduced_motion() and Settings.quality_multiplier() > 0.0:
 		_vortex = GPUParticles3D.new()
 		_vortex.name = "ChargeSparks"
 		_vortex.amount = maxi(8, int(30 * Settings.quality_multiplier()))
@@ -226,6 +312,8 @@ func _start_beam() -> void:
 		_charge.queue_free()
 		_charge = null
 		_charge_ring = null
+		_charge_inner_ring = null
+		_charge_orb = null
 		_vortex = null
 	_ray = PhysicsRayQueryParameters3D.new()
 	_ray.collide_with_areas = false
@@ -308,6 +396,12 @@ func _start_beam() -> void:
 	_beam_core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_beam.add_child(_beam_core)
 
+	_beam_aura = MeshInstance3D.new()
+	_beam_aura.name = "BeamAura"
+	_beam_aura.mesh = _beam_aura_mesh
+	_beam_aura.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_beam.add_child(_beam_aura)
+
 	_ensure_light()
 	if is_instance_valid(_light):
 		_light.light_energy = 7.2
@@ -319,6 +413,8 @@ func _start_beam() -> void:
 		if fx != null:
 			VFX.S._flash_billboard(fx, global_position + _direction * 0.25, 1.85,
 					Color(0.82, 0.98, 1.0, 0.96), 0.14)
+			VFX.S._flash_billboard(fx, vis_end, 2.2,
+					Color(0.60, 0.95, 1.0, 0.90), 0.16)
 	var sfx := get_node_or_null("/root/Sfx")
 	if sfx != null:
 		if sfx.has_method("play_3d"):
@@ -390,6 +486,7 @@ func _finish() -> void:
 		_beam.queue_free()
 		_beam = null
 		_beam_core = null
+		_beam_aura = null
 	queue_free()
 
 
@@ -422,6 +519,14 @@ func _physics_process(delta: float) -> void:
 			_charge_ring.scale = Vector3(s, s, 1.0)
 			if not Settings.reduced_motion():
 				_charge_ring.rotation.z += delta * 6.0
+		if _charge_inner_ring != null:
+			var t2 := clampf(_age / CHARGE_TIME, 0.0, 1.0)
+			var s2 := 0.35 + t2 * 1.25
+			_charge_inner_ring.scale = Vector3(s2, s2, 1.0)
+			_charge_inner_ring.rotation.z -= delta * 9.5
+		if _charge_orb != null:
+			var s_orb := 0.60 + 0.85 * clampf(_age / CHARGE_TIME, 0.0, 1.0)
+			_charge_orb.scale = Vector3.ONE * s_orb
 		if _age >= CHARGE_TIME:
 			_start_beam()
 		return
@@ -438,6 +543,12 @@ func _physics_process(delta: float) -> void:
 				cmat = _beam_core_mat.duplicate() as StandardMaterial3D
 				_beam_core.material_override = cmat
 			cmat.albedo_color.a = 0.98 * (1.0 - t)
+		if _beam_aura != null:
+			var amat := _beam_aura.material_override as StandardMaterial3D
+			if amat == null:
+				amat = _beam_aura_mat.duplicate() as StandardMaterial3D
+				_beam_aura.material_override = amat
+			amat.albedo_color.a = 0.40 * (1.0 - t)
 		if is_instance_valid(_light):
 			_light.light_energy = 7.2 * (1.0 - t)
 	if _age >= CHARGE_TIME + BEAM_TIME:

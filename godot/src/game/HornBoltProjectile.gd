@@ -53,13 +53,19 @@ static func _get_ring_mesh() -> TorusMesh:
 static func _get_ring_materials(col: Color) -> Array:
 	var key := col.to_html(false)
 	if not _ring_mat_cache.has(key):
+		var ring_cols: Array[Color] = [
+			Color(1.0, 0.95, 0.72),
+			Color(col.r * 0.52 + 1.0 * 0.48, col.g * 0.52 + 0.42 * 0.48, col.b * 0.52 + 0.84 * 0.48),
+			Color(col.r * 0.48 + 0.45 * 0.52, col.g * 0.48 + 0.90 * 0.52, col.b * 0.48 + 1.0 * 0.52),
+		]
 		var mats: Array[StandardMaterial3D] = []
 		for i in range(RING_COUNT):
+			var rc := ring_cols[mini(i, ring_cols.size() - 1)]
 			var mat := StandardMaterial3D.new()
-			mat.albedo_color = Color(col.r, col.g, col.b, 0.92 - float(i) * 0.13)
+			mat.albedo_color = Color(rc.r, rc.g, rc.b, 0.94 - float(i) * 0.13)
 			mat.emission_enabled = true
-			mat.emission = col
-			mat.emission_energy_multiplier = 4.6 - float(i) * 0.65
+			mat.emission = rc
+			mat.emission_energy_multiplier = 4.8 - float(i) * 0.65
 			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD

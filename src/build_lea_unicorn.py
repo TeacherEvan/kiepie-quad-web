@@ -64,6 +64,7 @@ def make_mat(name: str, color: tuple[float, float, float], rough: float = 0.45,
              metallic: float = 0.0, emission: float = 0.0,
              coat: float = 0.0, coat_rough: float = 0.14) -> Any:
     m = bpy.data.materials.new(name=name)
+    m.use_backface_culling = True
     tree = ensure_node_tree(m)
     tree.nodes.clear()
     out = tree.nodes.new("ShaderNodeOutputMaterial")
@@ -80,6 +81,56 @@ def make_mat(name: str, color: tuple[float, float, float], rough: float = 0.45,
             bsdf.inputs["Coat Roughness"].default_value = coat_rough
     tree.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
     return m
+
+
+def make_vc_mat(name: str, rough: float = 0.36, metallic: float = 0.0,
+                emission_color: tuple[float, float, float] | None = None,
+                emission: float = 0.0, coat: float = 0.0,
+                coat_rough: float = 0.16) -> Any:
+    """PBR material driven by linear per-vertex COLOR_0 ('Color' attribute)."""
+    m = bpy.data.materials.new(name=name)
+    m.use_backface_culling = True
+    tree = ensure_node_tree(m)
+    tree.nodes.clear()
+    out = tree.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = tree.nodes.new("ShaderNodeBsdfPrincipled")
+    vc = tree.nodes.new("ShaderNodeVertexColor")
+    vc.layer_name = "Color"
+    tree.links.new(vc.outputs["Color"], bsdf.inputs["Base Color"])
+    bsdf.inputs["Roughness"].default_value = rough
+    bsdf.inputs["Metallic"].default_value = metallic
+    if emission > 0.0 and "Emission Color" in bsdf.inputs:
+        ec = emission_color if emission_color is not None else (1.0, 1.0, 1.0)
+        bsdf.inputs["Emission Color"].default_value = (*ec, 1.0)
+        bsdf.inputs["Emission Strength"].default_value = emission
+    if coat > 0.0 and "Coat Weight" in bsdf.inputs:
+        bsdf.inputs["Coat Weight"].default_value = coat
+        if "Coat Roughness" in bsdf.inputs:
+            bsdf.inputs["Coat Roughness"].default_value = coat_rough
+    tree.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    return m
+
+
+def _mix_c(c0: tuple[float, float, float], c1: tuple[float, float, float], t: float) -> tuple[float, float, float]:
+    k = max(0.0, min(1.0, t))
+    return (c0[0] + (c1[0] - c0[0]) * k,
+            c0[1] + (c1[1] - c0[1]) * k,
+            c0[2] + (c1[2] - c0[2]) * k)
+
+
+def paint_vertex_colors(ob: Any, color_fn: Callable[[Vector, Vector], tuple[float, float, float]]) -> Any:
+    """Write linear FLOAT_COLOR POINT attribute 'Color' onto a mesh object."""
+    mesh = ob.data
+    ca = mesh.color_attributes.get("Color")
+    if ca is None:
+        ca = mesh.color_attributes.new(name="Color", type="FLOAT_COLOR", domain="POINT")
+    for idx, v in enumerate(mesh.vertices):
+        r, g, b = color_fn(v.co, v.normal)
+        ca.data[idx].color = (max(0.0, min(1.0, r)),
+                              max(0.0, min(1.0, g)),
+                              max(0.0, min(1.0, b)),
+                              1.0)
+    return ob
 
 
 def _catmull_rom(pts: list[Vector], samples: int) -> list[Vector]:
@@ -187,44 +238,92 @@ def build_lea(argv: list[str] | None = None) -> dict[str, Any]:
         ob.data.materials.append(material)
         return smooth(ob)
 
-    # -------------------------------------------------------------- palette (anti-blowout PBR)
-    coat = make_mat("PearlCoat", (0.73, 0.791, 0.93), 0.44, emission=0.0, coat=0.22, coat_rough=0.27)
-    muzzle_mat = make_mat("MuzzleVelvet", (0.86, 0.74, 0.84), 0.48, emission=0.0)
-    ear_inner_mat = make_mat("EarInnerBlush", (0.94, 0.66, 0.82), 0.44, emission=0.02)
-    dark_detail = make_mat("PupilDark", (0.015, 0.014, 0.032), 0.20, coat=0.48)
-    eye_blue = make_mat("EyeSapphire", (0.028, 0.16, 0.631), 0.10, emission=0.05, coat=0.72)
-    mane_pink = make_mat("ManePink", (0.871, 0.145, 0.456), 0.34, emission=0.01, coat=0.20, coat_rough=0.24)
-    mane_lav = make_mat("ManeLavender", (0.497, 0.258, 0.807), 0.34, emission=0.01, coat=0.20, coat_rough=0.24)
-    mane_cyan = make_mat("ManeCyan", (0.16, 0.673, 0.807), 0.32, emission=0.01, coat=0.20, coat_rough=0.24)
-    feather_pearl = make_mat("FeatherPearl", (0.62, 0.78, 0.98), 0.36, emission=0.005, coat=0.18, coat_rough=0.24)
-    feather_pink = mane_pink
-    feather_lav = mane_lav
-    feather_cyan = mane_cyan
-    feather_gold = make_mat("FeatherGold", (0.86, 0.60, 0.12), 0.30, metallic=0.45, emission=0.015, coat=0.24)
-    gold = make_mat("HornGold", (0.807, 0.479, 0.066), 0.18, metallic=0.88, emission=0.01, coat=0.35)
-    horn_glow = make_mat("HornGlow", (1.00, 0.94, 0.58), 0.12, emission=1.18, coat=0.35)
-    # Horn and hoof gold are the same visual material family. Sharing the
-    # horn's gold keeps the metallic read consistent and saves one GLB slot.
+    # -------------------------------------------------------------- palette (vertex-color PBR, single-sided solids)
+    coat = make_vc_mat("PearlCoat", rough=0.34, coat=0.42, coat_rough=0.16)
+    ear_inner_mat = make_mat("EarInnerBlush", (0.94, 0.60, 0.80), 0.42, emission=0.015)
+    dark_detail = make_mat("PupilDark", (0.012, 0.010, 0.028), 0.12, coat=0.60)
+    eye_catchlight = make_mat("EyeCatchlight", (1.00, 1.00, 1.00), 0.05, emission=0.65)
+    eye_blue = make_vc_mat("EyeSapphire", rough=0.06, emission_color=(0.08, 0.30, 0.85),
+                           emission=0.10, coat=0.88, coat_rough=0.05)
+    hair_mat = make_vc_mat("HairIridescent", rough=0.30, emission_color=(0.70, 0.36, 0.78),
+                           emission=0.012, coat=0.30, coat_rough=0.20)
+    feather_mat = make_vc_mat("FeatherIridescent", rough=0.28, emission_color=(0.66, 0.62, 0.92),
+                              emission=0.010, coat=0.36, coat_rough=0.18)
+    gold = make_vc_mat("HornGold", rough=0.16, metallic=0.90,
+                       emission_color=(0.90, 0.62, 0.14), emission=0.015,
+                       coat=0.45, coat_rough=0.10)
+    horn_glow = make_mat("HornGlow", (1.00, 0.93, 0.62), 0.10, emission=1.55, coat=0.40)
+    # Horn and hoof gold share the same metallic PBR family to save draw calls.
     hoof_gold = gold
+
+    # Painterly linear-RGB palette stops for vertex-color gradients
+    _COAT_DORSAL = (0.94, 0.95, 0.99)
+    _COAT_FLANK = (0.76, 0.82, 0.95)
+    _COAT_SHADOW = (0.52, 0.56, 0.84)
+    _COAT_MUZZLE = (0.92, 0.76, 0.88)
+    _COAT_PASTERN = (0.64, 0.62, 0.88)
+
+    _HAIR_ROSE = (0.90, 0.20, 0.52)
+    _HAIR_PINK = (0.94, 0.38, 0.70)
+    _HAIR_LAV = (0.56, 0.30, 0.86)
+    _HAIR_CYAN = (0.24, 0.74, 0.90)
+
+    _F_PEARL = (0.86, 0.92, 1.00)
+    _F_CYAN = (0.28, 0.78, 0.94)
+    _F_LAV = (0.58, 0.34, 0.88)
+    _F_PINK = (0.92, 0.28, 0.64)
+    _F_GOLD = (0.98, 0.76, 0.26)
+
+    _GOLD_VALLEY = (0.62, 0.34, 0.04)
+    _GOLD_CREST = (0.98, 0.72, 0.16)
+    _GOLD_TIP = (1.00, 0.88, 0.44)
+
+    def _coat_body_color(co: Vector, n: Vector) -> tuple[float, float, float]:
+        # Smooth dorsal-to-ventral pearlescent shading + inner-thigh/belly AO
+        nz = max(-1.0, min(1.0, n.z))
+        t_up = 0.5 + 0.5 * nz
+        base = _mix_c(_COAT_SHADOW, _COAT_FLANK, min(1.0, t_up * 1.45))
+        if t_up > 0.55:
+            base = _mix_c(base, _COAT_DORSAL, (t_up - 0.55) / 0.45)
+        if co.z < 0.78:
+            ao = max(0.0, min(1.0, (0.78 - co.z) / 0.35)) * (1.0 - min(1.0, abs(co.x) / 0.22))
+            base = _mix_c(base, _COAT_SHADOW, ao * 0.45)
+        return base
+
+    def _coat_head_color(co: Vector, n: Vector) -> tuple[float, float, float]:
+        base = _coat_body_color(co, n)
+        # Soft blush-velvet muzzle fade across nose tip (replaces marshmallow sphere)
+        if co.y < -1.07:
+            t_muz = max(0.0, min(1.0, (-1.07 - co.y) / 0.115))
+            base = _mix_c(base, _COAT_MUZZLE, t_muz * 0.82)
+        return base
+
+    def _coat_leg_color(co: Vector, n: Vector) -> tuple[float, float, float]:
+        base = _coat_body_color(co, n)
+        if co.z < 0.24:
+            t_pas = max(0.0, min(1.0, (0.24 - co.z) / 0.18))
+            base = _mix_c(base, _COAT_PASTERN, t_pas * 0.55)
+        return base
 
     lea_brand_mat = bpy.data.materials.new(name="LeaBrandMat")
     _lb_tree = ensure_node_tree(lea_brand_mat)
     _lb_tree.nodes.clear()
     _lb_out = _lb_tree.nodes.new("ShaderNodeOutputMaterial")
     _lb_bsdf = _lb_tree.nodes.new("ShaderNodeBsdfPrincipled")
-    _lb_bsdf.inputs["Roughness"].default_value = 0.22
-    _lb_bsdf.inputs["Metallic"].default_value = 0.28
+    _lb_bsdf.inputs["Roughness"].default_value = 0.24
+    _lb_bsdf.inputs["Metallic"].default_value = 0.18
     _lb_tex_path = os.path.join(REPO_ROOT, "assets", "decal_lea_brand.png")
     if os.path.exists(_lb_tex_path):
         _lb_tex = _lb_tree.nodes.new("ShaderNodeTexImage")
         _lb_img = bpy.data.images.load(_lb_tex_path, check_existing=True)
         _lb_img.pack()
         _lb_tex.image = _lb_img
+        _lb_gt = _lb_tree.nodes.new("ShaderNodeMath")
+        _lb_gt.operation = "GREATER_THAN"
+        _lb_gt.inputs[1].default_value = 0.45
         _lb_tree.links.new(_lb_tex.outputs["Color"], _lb_bsdf.inputs["Base Color"])
-        _lb_tree.links.new(_lb_tex.outputs["Alpha"], _lb_bsdf.inputs["Alpha"])
-        if "Emission Color" in _lb_bsdf.inputs:
-            _lb_tree.links.new(_lb_tex.outputs["Color"], _lb_bsdf.inputs["Emission Color"])
-            _lb_bsdf.inputs["Emission Strength"].default_value = 0.30
+        _lb_tree.links.new(_lb_tex.outputs["Alpha"], _lb_gt.inputs[0])
+        _lb_tree.links.new(_lb_gt.outputs["Value"], _lb_bsdf.inputs["Alpha"])
     if hasattr(lea_brand_mat, "blend_method"):
         lea_brand_mat.blend_method = "CLIP"
     if hasattr(lea_brand_mat, "alpha_threshold"):
@@ -300,12 +399,14 @@ def build_lea(argv: list[str] | None = None) -> dict[str, Any]:
         seg: int = 6,
         twist_rad: float = 0.0,
         hint: Vector | None = None,
+        color_stops: tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, float, float]] | None = None,
     ) -> Any:
         """Watertight S-curved volumetric hair lock with lenticular cross-section & tapered wisp tip."""
         pts = _catmull_rom(ctrl_pts, samples)
         frames = _parallel_frames(pts, hint)
         bm = bmesh.new()
         rings: list[list[Any]] = []
+        v_t: dict[int, float] = {}
         n = len(pts)
         for i, c in enumerate(pts):
             t = i / max(1, n - 1)
@@ -323,7 +424,9 @@ def build_lea(argv: list[str] | None = None) -> dict[str, Any]:
                 ang = 2.0 * math.pi * j / seg
                 ca, sa = math.cos(ang), math.sin(ang)
                 camber = 0.20 * rt * (1.0 - ca * ca)
-                ring.append(bm.verts.new(c + u * (ca * rw) + v * (sa * rt + camber)))
+                vt = bm.verts.new(c + u * (ca * rw) + v * (sa * rt + camber))
+                ring.append(vt)
+                v_t[len(v_t)] = t
             rings.append(ring)
         for i in range(n - 1):
             for j in range(seg):
@@ -332,12 +435,24 @@ def build_lea(argv: list[str] | None = None) -> dict[str, Any]:
         d0 = (pts[1] - pts[0]).normalized()
         d1 = (pts[-1] - pts[-2]).normalized()
         c0 = bm.verts.new(pts[0] - d0 * 0.004)
+        v_t[len(v_t)] = 0.0
         c1 = bm.verts.new(pts[-1] + d1 * 0.012)
+        v_t[len(v_t)] = 1.0
         for j in range(seg):
             jn = (j + 1) % seg
             bm.faces.new((c0, rings[0][jn], rings[0][j]))
             bm.faces.new((c1, rings[-1][j], rings[-1][jn]))
-        return finalize_bmesh(name, bm, material)
+        ob = finalize_bmesh(name, bm, material)
+        if color_stops is not None:
+            cs0, cs1, cs2 = color_stops
+            ca = ob.data.color_attributes.new(name="Color", type="FLOAT_COLOR", domain="POINT")
+            for idx in range(len(ob.data.vertices)):
+                t = v_t.get(idx, 0.5)
+                col = _mix_c(cs0, cs1, t * 2.0) if t < 0.5 else _mix_c(cs1, cs2, (t - 0.5) * 2.0)
+                ca.data[idx].color = (*col, 1.0)
+        elif material == coat:
+            paint_vertex_colors(ob, _coat_body_color)
+        return ob
 
     def feather_blade(
         name: str,
@@ -349,14 +464,14 @@ def build_lea(argv: list[str] | None = None) -> dict[str, Any]:
         blade_normal: Vector,
         material: Any,
         n_stations: int = 5,
+        color_stops: tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, float, float]] | None = None,
     ) -> Any:
         """Watertight slender sculpted curved angelic feather blade with cambered diamond airfoil."""
         pts = _catmull_rom([root, mid, tip], n_stations)
         n_ref = blade_normal.normalized()
         bm = bmesh.new()
         rings: list[list[Any]] = []
-        # 4-point cambered feather airfoil (leading edge, upper rachis, trailing edge, lower rachis)
-        # Clean, crisp individual feather silhouette at lean tri cost (40 tris per feather!)
+        v_t: dict[int, float] = {}
         profile = [
             (-1.00, 0.00),
             (0.00, 0.52),
@@ -372,7 +487,6 @@ def build_lea(argv: list[str] | None = None) -> dict[str, Any]:
                 w_dir = Vector((0.0, 0.0, 1.0))
             w_dir.normalize()
             n_dir = w_dir.cross(tan).normalized()
-            # Graceful quill-to-vane swell then long tapered angelic feather point (NOT a blunt slab!)
             if t < 0.22:
                 wf = 0.45 + 0.55 * (t / 0.22)
             elif t < 0.50:
@@ -383,7 +497,10 @@ def build_lea(argv: list[str] | None = None) -> dict[str, Any]:
             thf = max(0.28, 1.0 - 0.65 * t)
             rw = width * 0.5 * wf
             rt = thickness * 0.5 * thf
-            ring = [bm.verts.new(c + w_dir * (px * rw) + n_dir * (py * rt)) for px, py in profile]
+            ring = []
+            for px, py in profile:
+                ring.append(bm.verts.new(c + w_dir * (px * rw) + n_dir * (py * rt)))
+                v_t[len(v_t)] = t
             rings.append(ring)
         seg = len(profile)
         for i in range(n - 1):
@@ -393,12 +510,22 @@ def build_lea(argv: list[str] | None = None) -> dict[str, Any]:
         d0 = (pts[1] - pts[0]).normalized()
         d1 = (pts[-1] - pts[-2]).normalized()
         c0 = bm.verts.new(pts[0] - d0 * 0.004)
+        v_t[len(v_t)] = 0.0
         c1 = bm.verts.new(pts[-1] + d1 * max(0.015, width * 0.35))
+        v_t[len(v_t)] = 1.0
         for j in range(seg):
             jn = (j + 1) % seg
             bm.faces.new((c0, rings[0][jn], rings[0][j]))
             bm.faces.new((c1, rings[-1][j], rings[-1][jn]))
-        return finalize_bmesh(name, bm, material)
+        ob = finalize_bmesh(name, bm, material)
+        if color_stops is not None:
+            cs0, cs1, cs2 = color_stops
+            ca = ob.data.color_attributes.new(name="Color", type="FLOAT_COLOR", domain="POINT")
+            for idx in range(len(ob.data.vertices)):
+                t = v_t.get(idx, 0.5)
+                col = _mix_c(cs0, cs1, t * 2.0) if t < 0.5 else _mix_c(cs1, cs2, (t - 0.5) * 2.0)
+                ca.data[idx].color = (*col, 1.0)
+        return ob
 
     # -------------------------------------------------------------- 52-joint rig
     def bone_spec() -> list[dict[str, Any]]:
@@ -500,33 +627,32 @@ def build_lea(argv: list[str] | None = None) -> dict[str, Any]:
         return ob
 
     # -------------------------------------------------------------- 1. Athletic, smooth, high-craft equine body & arched neck
-    # 19 dense smoothly-graded stations with rounded 4-ring hemispherical rump dome (zero pointy butt,
-    # zero dark seam above tail!), athletic tucked flank (not a pear/blimp!), deep muscular chest,
-    # and thick arched Andalusian neck flowing seamlessly into the head/throatlatch!
+    # 17 dense smoothly-graded stations with rounded croup dome, athletic tucked flank,
+    # muscular pectoral chest with subtle brisket furrow, prominent withers, and arched Andalusian neck.
     # Tuple: (y, z, rx, r_top, r_bot, pitch_deg, top_pinch, bot_full, furrow, weights)
     BODY_SPEC = [
-        # Smooth convex hemispherical rounded buttocks dome (progressive gentle radii -> ZERO rear crease!)
+        # Smooth convex hemispherical rounded buttocks dome
         (0.66, 0.99, 0.068, 0.062, 0.062, 0.0, 0.00, 0.02, 0.00, {"Hips": 1.0}),
         (0.62, 1.00, 0.145, 0.124, 0.135, 0.0, 0.01, 0.05, 0.00, {"Hips": 1.0}),
         (0.55, 1.00, 0.218, 0.172, 0.186, 0.0, 0.02, 0.08, 0.00, {"Hips": 1.0}),
-        (0.47, 1.00, 0.254, 0.194, 0.214, 0.0, 0.03, 0.11, 0.00, {"Hips": 0.94, "Spine": 0.06}),
-        # Full rounded muscular croup / hindquarters descending smoothly to meet thigh (zero shelf!)
-        (0.36, 0.99, 0.260, 0.200, 0.222, 0.0, 0.03, 0.11, 0.00, {"Hips": 0.78, "Spine": 0.22}),
+        (0.47, 1.00, 0.256, 0.194, 0.216, 0.0, 0.03, 0.11, 0.00, {"Hips": 0.94, "Spine": 0.06}),
+        # Full rounded muscular croup / hindquarters descending smoothly to meet thigh
+        (0.36, 0.99, 0.262, 0.200, 0.224, 0.0, 0.03, 0.11, 0.00, {"Hips": 0.78, "Spine": 0.22}),
         # Athletic tucked waist / flank + graceful concave saddle dip
-        (0.18, 0.97, 0.240, 0.176, 0.196, 0.0, 0.03, 0.03, 0.00, {"Hips": 0.35, "Spine": 0.65}),
-        (0.02, 0.96, 0.242, 0.178, 0.218, 1.0, 0.02, 0.05, 0.00, {"Spine": 0.85, "Chest": 0.15}),
-        # Deep athletic ribcage / heart-girth (vertical oval, not a fat blimp!)
-        (-0.14, 0.96, 0.260, 0.214, 0.242, 4.0, 0.04, 0.08, 0.00, {"Spine": 0.30, "Chest": 0.70}),
-        (-0.28, 0.97, 0.268, 0.242, 0.256, 10.0, 0.07, 0.11, 0.01, {"Chest": 0.85, "Withers": 0.15}),
-        # Broad muscular chest / prominent withers sweeping smoothly into proud brisket
-        (-0.40, 1.00, 0.256, 0.252, 0.244, 20.0, 0.10, 0.10, 0.02, {"Chest": 0.70, "Withers": 0.30}),
-        (-0.49, 1.07, 0.224, 0.240, 0.228, 34.0, 0.15, 0.08, 0.02, {"Chest": 0.35, "Withers": 0.65}),
-        # Proud arched muscular horse neck (PERPENDICULAR positive pitch frames -> lush crested arch!)
-        (-0.56, 1.19, 0.184, 0.214, 0.186, 46.0, 0.20, 0.05, 0.00, {"Withers": 0.65, "Neck1": 0.35}),
+        (0.18, 0.97, 0.236, 0.172, 0.192, 0.0, 0.03, 0.03, 0.00, {"Hips": 0.35, "Spine": 0.65}),
+        (0.02, 0.96, 0.240, 0.174, 0.214, 1.0, 0.02, 0.05, 0.00, {"Spine": 0.85, "Chest": 0.15}),
+        # Deep athletic ribcage / heart-girth
+        (-0.14, 0.96, 0.260, 0.212, 0.242, 4.0, 0.04, 0.08, 0.00, {"Spine": 0.30, "Chest": 0.70}),
+        (-0.28, 0.97, 0.270, 0.242, 0.258, 10.0, 0.07, 0.12, 0.04, {"Chest": 0.85, "Withers": 0.15}),
+        # Broad muscular pectoral chest + brisket furrow + prominent withers
+        (-0.40, 1.00, 0.260, 0.254, 0.248, 20.0, 0.11, 0.13, 0.08, {"Chest": 0.70, "Withers": 0.30}),
+        (-0.49, 1.07, 0.226, 0.244, 0.230, 34.0, 0.16, 0.10, 0.06, {"Chest": 0.35, "Withers": 0.65}),
+        # Proud arched muscular horse neck
+        (-0.56, 1.19, 0.184, 0.216, 0.186, 46.0, 0.20, 0.05, 0.00, {"Withers": 0.65, "Neck1": 0.35}),
         (-0.63, 1.33, 0.156, 0.192, 0.154, 50.0, 0.24, 0.03, 0.00, {"Withers": 0.22, "Neck1": 0.78}),
         (-0.69, 1.45, 0.136, 0.168, 0.128, 44.0, 0.22, 0.01, 0.00, {"Neck1": 0.72, "Neck2": 0.28}),
         (-0.75, 1.53, 0.118, 0.136, 0.112, 26.0, 0.15, 0.00, 0.00, {"Neck1": 0.24, "Neck2": 0.76}),
-        # Soft tapered poll tucked seamlessly INSIDE the head cavity (zero throatlatch crease!)
+        # Soft tapered poll tucked seamlessly inside the head cavity
         (-0.79, 1.56, 0.104, 0.114, 0.104, 6.0, 0.08, 0.00, 0.00, {"Neck2": 0.55, "Skull": 0.45}),
         (-0.83, 1.55, 0.085, 0.092, 0.085, -10.0, 0.04, 0.00, 0.00, {"Neck2": 0.20, "Skull": 0.80}),
     ]
@@ -555,23 +681,23 @@ def build_lea(argv: list[str] | None = None) -> dict[str, Any]:
         cap_start_offset=Vector((0.0, 0.014, 0.0)),
         cap_end_offset=Vector((0.0, -0.015, 0.0)),
     )
+    paint_vertex_colors(body_ob, _coat_body_color)
     bind(body_ob, "Spine", body_wmap)
 
-    # -------------------------------------------------------------- 2. Noble sculpted equine head, deeply recessed eyes, sculpted eyelids/muzzle & helical golden horn
-    # Station: (y, z, rx, r_top, r_bot, pitch_deg, jowl, brow_pinch, eye_recess, nostril_flare)
+    # -------------------------------------------------------------- 2. Noble sculpted equine head, deeply recessed jewel eyes, sculpted muzzle & helical golden horn
+    # 11 stations: cranial poll -> brow arch -> orbital recess -> curved Arabian jowl -> dished nasal bridge -> flared nostrils -> soft lips/chin
     HEAD_SPEC = [
         (-0.73, 1.56, 0.092, 0.100, 0.094, -8.0, 0.04, 0.06, 0.00, 0.00),
-        (-0.79, 1.57, 0.120, 0.122, 0.126, -20.0, 0.15, 0.04, 0.00, 0.00),
-        # Rounded horse jowl/cheekbone curving smoothly over throatlatch
-        (-0.86, 1.53, 0.125, 0.118, 0.144, -32.0, 0.20, 0.00, 0.00, 0.00),
-        # Sculpted forehead + deeper orbital socket recess so eyes stay 100% INSIDE cheek profile!
-        (-0.93, 1.49, 0.112, 0.108, 0.112, -40.0, 0.08, -0.08, 0.20, 0.00),
-        (-0.99, 1.44, 0.090, 0.088, 0.088, -42.0, 0.02, 0.04, 0.08, 0.00),
-        # Graceful slightly dished Arabian nasal bridge
-        (-1.06, 1.38, 0.072, 0.070, 0.073, -42.0, 0.00, 0.08, 0.00, 0.00),
-        # Flared sculptural nostril wings & soft muzzle
-        (-1.13, 1.33, 0.071, 0.068, 0.067, -38.0, 0.04, 0.04, 0.00, 0.12),
-        (-1.185, 1.298, 0.056, 0.052, 0.050, -30.0, 0.00, 0.00, 0.00, 0.00),
+        (-0.78, 1.575, 0.118, 0.120, 0.124, -18.0, 0.14, 0.05, 0.00, 0.00),
+        (-0.84, 1.545, 0.126, 0.120, 0.146, -28.0, 0.22, 0.01, 0.00, 0.00),
+        (-0.90, 1.512, 0.118, 0.114, 0.124, -37.0, 0.12, -0.06, 0.14, 0.00),
+        (-0.95, 1.475, 0.104, 0.100, 0.102, -41.0, 0.05, -0.05, 0.22, 0.00),
+        (-1.00, 1.430, 0.086, 0.084, 0.085, -42.0, 0.02, 0.04, 0.06, 0.00),
+        (-1.055, 1.384, 0.070, 0.068, 0.072, -42.0, 0.00, 0.08, 0.00, 0.00),
+        (-1.105, 1.348, 0.068, 0.066, 0.069, -40.0, 0.02, 0.06, 0.00, 0.06),
+        (-1.142, 1.324, 0.072, 0.068, 0.066, -36.0, 0.04, 0.03, 0.00, 0.16),
+        (-1.175, 1.304, 0.060, 0.056, 0.052, -30.0, 0.02, 0.00, 0.00, 0.04),
+        (-1.192, 1.294, 0.044, 0.040, 0.038, -24.0, 0.00, 0.00, 0.00, 0.00),
     ]
 
     def _head_shape_fn(rx: float, rt: float, rb: float,
@@ -583,8 +709,7 @@ def build_lea(argv: list[str] | None = None) -> dict[str, Any]:
             x_mod = 1.0 + jowl * max(0.0, -sa) * (abs(ca) ** 0.8) - brow * max(0.0, sa) ** 1.5
             eye_bell = math.exp(-((sa - 0.28) ** 2) / 0.065) * (abs(ca) ** 2.2)
             x_mod -= recess * eye_bell
-            # Sculpted flared upper-side nostril wings
-            nostril_bell = math.exp(-((sa - 0.18) ** 2) / 0.08) * (abs(ca) ** 2.0)
+            nostril_bell = math.exp(-((sa - 0.16) ** 2) / 0.07) * (abs(ca) ** 1.8)
             x_mod += n_flare * nostril_bell
             v_mod = 1.0 - 0.05 * max(0.0, sa) ** 3.0
             return ca * rx * x_mod, sa * rv * v_mod
@@ -597,42 +722,47 @@ def build_lea(argv: list[str] | None = None) -> dict[str, Any]:
         head_stations.append((Vector((0.0, py, pz)), u_x, v_ax,
                               _head_shape_fn(rx, rzt, rzb, jowl, brow, recess, n_flare)))
     head_ob, _ = loft_sculpted(
-        "EquineHead", head_stations, coat, seg=14,
+        "EquineHead", head_stations, coat, seg=16,
         cap_start_offset=Vector((0.0, 0.018, 0.0)),
-        cap_end_offset=Vector((0.0, -0.014, -0.005)),
+        cap_end_offset=Vector((0.0, -0.010, -0.004)),
     )
+    paint_vertex_colors(head_ob, _coat_head_color)
     bind(head_ob, "Skull")
 
-    # Flush blended soft velvet muzzle cap + subtle mouth contour
-    bind(sphere("MuzzleVelvetTip", (0.0, -1.178, 1.298), (0.056, 0.036, 0.048),
-                muzzle_mat, 10, 6, rot=(math.radians(-30), 0, 0)), "Skull")
-
     for side, sx in (("L", 1.0), ("R", -1.0)):
-        # Sculpted dark teardrop nostril tucked cleanly into flared nostril wing
-        bind(sphere(f"Nostril_{side}", (sx * 0.048, -1.142, 1.326), (0.011, 0.022, 0.014),
-                    dark_detail, 8, 5, rot=(math.radians(-26), 0.0, sx * math.radians(26))), "Skull")
+        # Sculpted dark teardrop nostril tucked cleanly on flared nostril wing
+        bind(sphere(f"Nostril_{side}", (sx * 0.056, -1.138, 1.326), (0.011, 0.022, 0.014),
+                    dark_detail, 8, 5, rot=(math.radians(-26), 0.0, sx * math.radians(24))), "Skull")
 
-        # Expressive enlarged sapphire eyes (tucked inside cheek silhouette, vivid in side/iso!)
-        bind(sphere(f"Eye_{side}", (sx * 0.086, -0.930, 1.515), (0.024, 0.046, 0.040),
-                    eye_blue, 10, 6, rot=(math.radians(-10), 0.0, sx * math.radians(22))), "Skull")
-        bind(sphere(f"Pupil_{side}", (sx * 0.100, -0.942, 1.516), (0.013, 0.025, 0.027),
+        # Expressive jewel-like sapphire eyes with gradient iris, crisp pupil & small upper-forward catchlight
+        eye_loc = (sx * 0.084, -0.930, 1.515)
+        eye_ob = sphere(f"Eye_{side}", eye_loc, (0.022, 0.042, 0.038),
+                        eye_blue, 10, 6, rot=(math.radians(-10), 0.0, sx * math.radians(22)))
+        paint_vertex_colors(eye_ob, lambda co, n, ecx=eye_loc[0], ecy=eye_loc[1], ecz=eye_loc[2]: (
+            _mix_c((0.02, 0.14, 0.56), (0.14, 0.58, 0.96), max(0.0, min(1.0, (ecz + 0.018 - co.z) / 0.040)))
+            if abs(co.y - ecy) < 0.024 else (0.015, 0.06, 0.28)
+        ))
+        bind(eye_ob, "Skull")
+        # Pupil proud by +0.008 m along eye outward normal so it never Z-fights
+        bind(sphere(f"Pupil_{side}", (sx * 0.100, -0.941, 1.516), (0.010, 0.020, 0.023),
                     dark_detail, 8, 5, rot=(math.radians(-10), 0.0, sx * math.radians(22))), "Skull")
-        bind(sphere(f"EyeGlint_{side}", (sx * 0.110, -0.951, 1.531), (0.007, 0.009, 0.008),
-                    coat, 6, 4), "Skull")
-        # Sculpted upper pearl brow eyelid + dark arched lash line cradling the recessed eye
+        # Tiny crisp catchlight jewel at upper-forward iris edge (never covers pupil!)
+        bind(sphere(f"EyeGlint_{side}", (sx * 0.107, -0.953, 1.529), (0.0045, 0.0055, 0.0050),
+                    eye_catchlight, 6, 4), "Skull")
+        # Tightly hugging upper eyelid & lash rim (zero floating splinter)
         lid_pts = [
-            Vector((sx * 0.086, -0.892, 1.533)),
-            Vector((sx * 0.104, -0.932, 1.552)),
-            Vector((sx * 0.090, -0.971, 1.524)),
+            Vector((sx * 0.082, -0.896, 1.531)),
+            Vector((sx * 0.098, -0.931, 1.547)),
+            Vector((sx * 0.084, -0.966, 1.523)),
         ]
-        bind(hair_ribbon(f"EyelidUpper_{side}", lid_pts, 0.017, 0.011, coat, samples=5, seg=4,
+        bind(hair_ribbon(f"EyelidUpper_{side}", lid_pts, 0.015, 0.009, coat, samples=5, seg=4,
                          hint=Vector((0, 0, 1))), "Skull")
         lash_pts = [
-            Vector((sx * 0.087, -0.895, 1.527)),
-            Vector((sx * 0.103, -0.934, 1.545)),
-            Vector((sx * 0.090, -0.971, 1.520)),
+            Vector((sx * 0.083, -0.898, 1.526)),
+            Vector((sx * 0.099, -0.933, 1.541)),
+            Vector((sx * 0.084, -0.965, 1.520)),
         ]
-        bind(hair_ribbon(f"Eyelash_{side}", lash_pts, 0.015, 0.008, dark_detail, samples=5, seg=4,
+        bind(hair_ribbon(f"Eyelash_{side}", lash_pts, 0.012, 0.006, dark_detail, samples=5, seg=4,
                          hint=Vector((0, 0, 1))), "Skull")
 
         # Sculpted cupped curved horse ears
@@ -661,43 +791,56 @@ def build_lea(argv: list[str] | None = None) -> dict[str, Any]:
 
     def _build_spiral_horn_part(name: str, t_start: float, t_end: float,
                                 n_rings: int, seg: int, material: Any,
-                                r_base: float = 0.044, flutes: int = 3, turns: float = 4.6) -> Any:
+                                r_base: float = 0.044, flutes: int = 3, turns: float = 4.6,
+                                flute_amp_base: float = 0.28, vc_gold: bool = False) -> Any:
         bm = bmesh.new()
         rings: list[list[Any]] = []
+        v_meta: dict[int, tuple[float, float]] = {}
         for i in range(n_rings):
             u = i / max(1, n_rings - 1)
             t = t_start + (t_end - t_start) * u
             c = horn_base + horn_vec * t
             r_nom = r_base * max(0.032, (1.0 - t) ** 0.88)
-            flute_amp = 0.24 * (1.0 - 0.35 * t)
+            flute_amp = flute_amp_base * (1.0 - 0.35 * t)
             ring = []
             for j in range(seg):
                 ang = 2.0 * math.pi * j / seg
-                r = r_nom * (1.0 + flute_amp * math.cos(flutes * ang - 2.0 * math.pi * turns * t))
+                crest = math.cos(flutes * ang - 2.0 * math.pi * turns * t)
+                r = r_nom * (1.0 + flute_amp * crest)
                 ring.append(bm.verts.new(c + h_u * (math.cos(ang) * r) + h_v * (math.sin(ang) * r)))
+                v_meta[len(v_meta)] = (t, 0.5 + 0.5 * crest)
             rings.append(ring)
         for i in range(n_rings - 1):
             for j in range(seg):
                 jn = (j + 1) % seg
                 bm.faces.new((rings[i][j], rings[i][jn], rings[i + 1][jn], rings[i + 1][j]))
         c0 = bm.verts.new(horn_base + horn_vec * (t_start - 0.004))
+        v_meta[len(v_meta)] = (max(0.0, t_start), 0.5)
         c1 = bm.verts.new(horn_base + horn_vec * min(1.015, t_end + (0.015 if t_end >= 0.99 else 0.004)))
+        v_meta[len(v_meta)] = (min(1.0, t_end), 0.9)
         for j in range(seg):
             jn = (j + 1) % seg
             bm.faces.new((c0, rings[0][jn], rings[0][j]))
             bm.faces.new((c1, rings[-1][j], rings[-1][jn]))
-        return finalize_bmesh(name, bm, material)
+        ob = finalize_bmesh(name, bm, material)
+        if vc_gold:
+            ca = ob.data.color_attributes.new(name="Color", type="FLOAT_COLOR", domain="POINT")
+            for idx in range(len(ob.data.vertices)):
+                t_val, ridge = v_meta.get(idx, (0.5, 0.5))
+                col = _mix_c(_GOLD_VALLEY, _GOLD_CREST, ridge)
+                if t_val > 0.62:
+                    col = _mix_c(col, _GOLD_TIP, (t_val - 0.62) / 0.22)
+                ca.data[idx].color = (*col, 1.0)
+        return ob
 
-    bind(_build_spiral_horn_part("HornBase", -0.02, 0.06, 4, 10, gold, r_base=0.052, flutes=6, turns=0.5), "Skull")
-    bind(_build_spiral_horn_part("HornShaft", 0.04, 0.82, 15, 12, gold, r_base=0.044, flutes=3, turns=4.6), "Skull")
+    bind(_build_spiral_horn_part("HornBase", -0.02, 0.06, 4, 10, gold, r_base=0.052, flutes=6, turns=0.5, vc_gold=True), "Skull")
+    bind(_build_spiral_horn_part("HornShaft", 0.04, 0.82, 16, 14, gold, r_base=0.044, flutes=3, turns=4.6, vc_gold=True), "Skull")
     bind(_build_spiral_horn_part("HornTip", 0.80, 1.00, 5, 12, horn_glow, r_base=0.044, flutes=3, turns=4.6), "Skull")
     for side, sx in (("L", 1.0), ("R", -1.0)):
         bind(sphere(f"HornMuzzle_{side}", (sx * 0.032, -0.885, 1.635),
                     (0.008, 0.008, 0.008), horn_glow, 6, 4), "Skull")
 
-    # -------------------------------------------------------------- 3. Tangent-blended muscular equine legs, golden hooves & plush fetlock tufts
-    # Key AAA fix: upper shoulder & haunch curve TANGENTIALLY up along the athletic torso flanks
-    # (outer wall matches body flank curvature seamlessly — ZERO flat peg-leg top caps poking out!).
+    # -------------------------------------------------------------- 3. Tangent-blended muscular equine legs, golden hooves & lush curved fetlock plumes
     v_fwd = Vector((0.0, -1.0, 0.0))
 
     def _leg_shape_fn(rx: float, r_fwd: float, r_back: float,
@@ -705,19 +848,18 @@ def build_lea(argv: list[str] | None = None) -> dict[str, Any]:
         def _fn(ang: float) -> tuple[float, float]:
             ca, sa = math.cos(ang), math.sin(ang)
             ry = r_fwd if sa >= 0.0 else r_back
-            # Optional gentle flattening on the inner side so upper shoulder/thigh hugs the torso seamlessly
             x_scale = 1.0 - outer_flat * max(0.0, -ca * side_sign)
             return ca * rx * x_scale, sa * ry
         return _fn
 
     for side, sx in (("L", 1.0), ("R", -1.0)):
-        # FORELEG: 13 smooth anatomical stations tucked INSIDE chest envelope at z=0.82..1.05 (ZERO protruding shelf!)
+        # FORELEG: upper 4 stations tuck smoothly INSIDE chest envelope (zero stepped shelf!)
         fore_stations_spec = [
-            (Vector((sx * 0.115, -0.32, 1.05)), 0.030, 0.072, 0.070, {"Chest": 0.94, f"ForeShoulder.{side}": 0.06}),
-            (Vector((sx * 0.142, -0.32, 0.96)), 0.072, 0.112, 0.102, {"Chest": 0.72, f"ForeShoulder.{side}": 0.28}),
-            (Vector((sx * 0.154, -0.315, 0.87)), 0.076, 0.118, 0.106, {"Chest": 0.40, f"ForeShoulder.{side}": 0.56, f"ForeUpper.{side}": 0.04}),
-            (Vector((sx * 0.162, -0.305, 0.78)), 0.070, 0.104, 0.094, {"Chest": 0.14, f"ForeShoulder.{side}": 0.68, f"ForeUpper.{side}": 0.18}),
-            (Vector((sx * 0.167, -0.292, 0.68)), 0.056, 0.082, 0.078, {f"ForeShoulder.{side}": 0.26, f"ForeUpper.{side}": 0.74}),
+            (Vector((sx * 0.085, -0.32, 1.05)), 0.024, 0.068, 0.066, {"Chest": 0.96, f"ForeShoulder.{side}": 0.04}),
+            (Vector((sx * 0.118, -0.32, 0.96)), 0.060, 0.106, 0.098, {"Chest": 0.76, f"ForeShoulder.{side}": 0.24}),
+            (Vector((sx * 0.140, -0.315, 0.87)), 0.072, 0.114, 0.104, {"Chest": 0.42, f"ForeShoulder.{side}": 0.54, f"ForeUpper.{side}": 0.04}),
+            (Vector((sx * 0.156, -0.305, 0.78)), 0.068, 0.102, 0.094, {"Chest": 0.14, f"ForeShoulder.{side}": 0.68, f"ForeUpper.{side}": 0.18}),
+            (Vector((sx * 0.166, -0.292, 0.68)), 0.056, 0.082, 0.078, {f"ForeShoulder.{side}": 0.26, f"ForeUpper.{side}": 0.74}),
             (Vector((sx * 0.172, -0.305, 0.57)), 0.048, 0.060, 0.058, {f"ForeUpper.{side}": 0.88, f"Forearm.{side}": 0.12}),
             (Vector((sx * 0.173, -0.318, 0.46)), 0.042, 0.047, 0.046, {f"ForeUpper.{side}": 0.45, f"Forearm.{side}": 0.55}),
             (Vector((sx * 0.174, -0.314, 0.35)), 0.035, 0.040, 0.041, {f"Forearm.{side}": 0.86, f"ForeCannon.{side}": 0.14}),
@@ -727,22 +869,23 @@ def build_lea(argv: list[str] | None = None) -> dict[str, Any]:
             (Vector((sx * 0.176, -0.345, 0.088)), 0.033, 0.037, 0.035, {f"ForeFetlock.{side}": 0.75, f"ForeHoof.{side}": 0.25}),
             (Vector((sx * 0.176, -0.358, 0.058)), 0.035, 0.039, 0.036, {f"ForeFetlock.{side}": 0.35, f"ForeHoof.{side}": 0.65}),
         ]
-        f_st = [(c, u_x, v_fwd, _leg_shape_fn(rx, rf, rb, 0.28 if idx < 4 else 0.0, sx))
+        f_st = [(c, u_x, v_fwd, _leg_shape_fn(rx, rf, rb, 0.34 if idx < 4 else 0.0, sx))
                 for idx, (c, rx, rf, rb, _) in enumerate(fore_stations_spec)]
         f_w = [bw for _, _, _, _, bw in fore_stations_spec]
         f_ob, f_wmap = loft_sculpted(
             f"LegChain_F{side}", f_st, coat, seg=12, weights_per_station=f_w,
             cap_start_offset=Vector((-sx * 0.02, 0.0, 0.02)),
         )
+        paint_vertex_colors(f_ob, _coat_leg_color)
         bind(f_ob, f"ForeShoulder.{side}", f_wmap)
 
-        # HINDLEG: 13 smooth anatomical stations tucked INSIDE deepened croup envelope (ZERO shelf under LeaBrand!)
+        # HINDLEG: upper 4 stations tuck smoothly INSIDE croup envelope (zero shelf under LeaBrand!)
         hind_stations_spec = [
-            (Vector((sx * 0.112, 0.40, 1.04)), 0.032, 0.078, 0.078, {"Hips": 0.95, f"HindHaunch.{side}": 0.05}),
-            (Vector((sx * 0.142, 0.395, 0.95)), 0.074, 0.124, 0.118, {"Hips": 0.74, f"HindHaunch.{side}": 0.26}),
-            (Vector((sx * 0.154, 0.382, 0.86)), 0.080, 0.134, 0.124, {"Hips": 0.42, f"HindHaunch.{side}": 0.54, f"HindThigh.{side}": 0.04}),
-            (Vector((sx * 0.164, 0.368, 0.77)), 0.072, 0.116, 0.108, {"Hips": 0.14, f"HindHaunch.{side}": 0.68, f"HindThigh.{side}": 0.18}),
-            (Vector((sx * 0.169, 0.362, 0.67)), 0.058, 0.092, 0.086, {f"HindHaunch.{side}": 0.28, f"HindThigh.{side}": 0.72}),
+            (Vector((sx * 0.082, 0.40, 1.04)), 0.024, 0.072, 0.072, {"Hips": 0.96, f"HindHaunch.{side}": 0.04}),
+            (Vector((sx * 0.118, 0.395, 0.95)), 0.062, 0.116, 0.110, {"Hips": 0.78, f"HindHaunch.{side}": 0.22}),
+            (Vector((sx * 0.142, 0.382, 0.86)), 0.074, 0.128, 0.120, {"Hips": 0.44, f"HindHaunch.{side}": 0.52, f"HindThigh.{side}": 0.04}),
+            (Vector((sx * 0.158, 0.368, 0.77)), 0.070, 0.114, 0.106, {"Hips": 0.14, f"HindHaunch.{side}": 0.68, f"HindThigh.{side}": 0.18}),
+            (Vector((sx * 0.168, 0.362, 0.67)), 0.058, 0.092, 0.086, {f"HindHaunch.{side}": 0.28, f"HindThigh.{side}": 0.72}),
             (Vector((sx * 0.175, 0.415, 0.55)), 0.049, 0.068, 0.074, {f"HindThigh.{side}": 0.86, f"HindGaskin.{side}": 0.14}),
             (Vector((sx * 0.178, 0.476, 0.44)), 0.042, 0.046, 0.058, {f"HindThigh.{side}": 0.42, f"HindGaskin.{side}": 0.58}),
             (Vector((sx * 0.178, 0.464, 0.34)), 0.036, 0.041, 0.048, {f"HindGaskin.{side}": 0.86, f"HindCannon.{side}": 0.14}),
@@ -752,16 +895,17 @@ def build_lea(argv: list[str] | None = None) -> dict[str, Any]:
             (Vector((sx * 0.178, 0.398, 0.088)), 0.034, 0.038, 0.036, {f"HindFetlock.{side}": 0.75, f"HindHoof.{side}": 0.25}),
             (Vector((sx * 0.178, 0.382, 0.058)), 0.036, 0.040, 0.037, {f"HindFetlock.{side}": 0.35, f"HindHoof.{side}": 0.65}),
         ]
-        h_st = [(c, u_x, v_fwd, _leg_shape_fn(rx, rf, rb, 0.28 if idx < 4 else 0.0, sx))
+        h_st = [(c, u_x, v_fwd, _leg_shape_fn(rx, rf, rb, 0.34 if idx < 4 else 0.0, sx))
                 for idx, (c, rx, rf, rb, _) in enumerate(hind_stations_spec)]
         h_w = [bw for _, _, _, _, bw in hind_stations_spec]
         h_ob, h_wmap = loft_sculpted(
             f"LegChain_R{side}", h_st, coat, seg=12, weights_per_station=h_w,
             cap_start_offset=Vector((-sx * 0.02, 0.0, 0.02)),
         )
+        paint_vertex_colors(h_ob, _coat_leg_color)
         bind(h_ob, f"HindHaunch.{side}", h_wmap)
 
-        # Sculpted flared golden hooves + lush curved fetlock feather tufts hugging the pastern!
+        # Sculpted flared golden hooves + lush curved pastern plumes hugging the heel softly
         for tag, hx, hy_top, hy_sole, hoof_bone, fet_bone in (
             ("F", sx * 0.176, -0.345, -0.375, f"ForeHoof.{side}", f"ForeFetlock.{side}"),
             ("R", sx * 0.178, 0.398, 0.365, f"HindHoof.{side}", f"HindFetlock.{side}"),
@@ -773,39 +917,40 @@ def build_lea(argv: list[str] | None = None) -> dict[str, Any]:
                 (Vector((hx, hy_sole + 0.002, 0.000)), u_x, v_fwd, _leg_shape_fn(0.044, 0.054, 0.038)),
             ]
             hoof_ob, _ = loft_sculpted(f"Hoof_{tag}{side}", hoof_stations, hoof_gold, seg=10)
+            paint_vertex_colors(hoof_ob, lambda co, n: _mix_c(_GOLD_CREST, _GOLD_VALLEY, max(0.0, min(1.0, co.z / 0.095)) * 0.65))
             bind(hoof_ob, hoof_bone)
 
-            # Plush, fuller curved fetlock plume hugging the back of the ankle & sweeping softly around the heel!
-            f_root = Vector((hx, hy_top + 0.036, 0.220))
-            for li, (dx, dy_mid, dy_tip, z_mid, z_tip, w_tuft, fmat) in enumerate((
-                (0.000, 0.034, 0.072, 0.120, 0.046, 0.046, mane_lav),
-                (sx * 0.022, 0.028, 0.060, 0.132, 0.068, 0.036, mane_pink),
-                (-sx * 0.020, 0.026, 0.056, 0.136, 0.074, 0.034, mane_cyan),
+            # Soft downward-and-aft curved pastern plumes hugging the fetlock & coronet (z >= 0.025)
+            f_root = Vector((hx, hy_top + 0.026, 0.215))
+            for li, (dx, dy_mid, dy_tip, z_mid, z_tip, w_tuft, f_stops) in enumerate((
+                (0.000, 0.020, 0.032, 0.118, 0.036, 0.044, (_HAIR_LAV, _HAIR_PINK, _HAIR_CYAN)),
+                (sx * 0.022, 0.016, 0.026, 0.128, 0.052, 0.034, (_HAIR_PINK, _HAIR_LAV, _HAIR_PINK)),
+                (-sx * 0.020, 0.015, 0.024, 0.130, 0.054, 0.032, (_HAIR_CYAN, _HAIR_LAV, _HAIR_PINK)),
             )):
                 ctrl = [
-                    f_root + Vector((dx * 0.15, -0.015, 0.020)),
-                    Vector((hx + dx * 0.65, hy_top + 0.036 + dy_mid * 0.65, z_mid)),
-                    Vector((hx + dx * 0.95, hy_top + 0.036 + dy_tip * 0.85, (z_mid + z_tip) * 0.46)),
-                    Vector((hx + dx * 1.05, hy_top + 0.036 + dy_tip, z_tip)),
+                    f_root + Vector((dx * 0.15, -0.012, 0.018)),
+                    Vector((hx + dx * 0.65, hy_top + 0.026 + dy_mid * 0.70, z_mid)),
+                    Vector((hx + dx * 0.90, hy_top + 0.026 + dy_tip * 0.85, (z_mid + z_tip) * 0.48)),
+                    Vector((hx + dx * 0.95, hy_top + 0.026 + dy_tip, z_tip)),
                 ]
-                bind(hair_ribbon(f"FetlockFeather_{tag}{side}_{li}", ctrl, w_tuft, w_tuft * 0.50, fmat,
-                                 samples=6, seg=5, hint=Vector((sx, 0, 0))), fet_bone)
+                bind(hair_ribbon(f"FetlockFeather_{tag}{side}_{li}", ctrl, w_tuft, w_tuft * 0.50, hair_mat,
+                                 samples=6, seg=5, hint=Vector((sx, 0, 0)), color_stops=f_stops), fet_bone)
 
     # -------------------------------------------------------------- 4. Angelic multi-layered Pegasus wings
-    # CLOSED at rest: compact, sleek swan mantle hugging the upper back & ending neatly around the croup
-    # (NO jet-pack overhang past butt, NO bare white pipe gap, 100% above LeaBrand!).
-    # OPEN in UnicornBoom_Flight: cohesive soaring fan of 39 overlapping tapered feathers per wing!
+    # CLOSED at rest: compact, sleek swan mantle hugging the upper back cleanly (NO tunnel gap,
+    # NO overhang past croup, 100% above LeaBrand).
+    # OPEN in UnicornBoom_Flight: cohesive soaring fan of 37 overlapping tapered feathers per wing!
     for side, sx in (("L", 1.0), ("R", -1.0)):
-        # Low-profile cyan leading edge blends into the layered feather fan.
+        # Low-profile leading edge hugging dorsal back/withers slope cleanly.
         arm_spec = [
-            (Vector((sx * 0.12, -0.32, 1.13)), 0.034, 0.038, {"Withers": 0.45, f"WingScapula.{side}": 0.55}),
-            (Vector((sx * 0.18, -0.14, 1.20)), 0.026, 0.028, {f"WingScapula.{side}": 0.65, f"WingHumerus.{side}": 0.35}),
-            (Vector((sx * 0.22, 0.06, 1.21)), 0.022, 0.024, {f"WingHumerus.{side}": 1.0}),
-            (Vector((sx * 0.23, 0.22, 1.21)), 0.020, 0.022, {f"WingHumerus.{side}": 0.50, f"WingRadius.{side}": 0.50}),
-            (Vector((sx * 0.23, 0.36, 1.20)), 0.017, 0.019, {f"WingRadius.{side}": 1.0}),
-            (Vector((sx * 0.22, 0.48, 1.19)), 0.015, 0.016, {f"WingRadius.{side}": 0.50, f"WingHand.{side}": 0.50}),
-            (Vector((sx * 0.21, 0.60, 1.17)), 0.012, 0.013, {f"WingHand.{side}": 1.0}),
-            (Vector((sx * 0.19, 0.72, 1.14)), 0.008, 0.009, {f"WingHand.{side}": 1.0}),
+            (Vector((sx * 0.11, -0.32, 1.11)), 0.030, 0.034, {"Withers": 0.45, f"WingScapula.{side}": 0.55}),
+            (Vector((sx * 0.16, -0.14, 1.15)), 0.024, 0.026, {f"WingScapula.{side}": 0.65, f"WingHumerus.{side}": 0.35}),
+            (Vector((sx * 0.20, 0.06, 1.16)), 0.020, 0.022, {f"WingHumerus.{side}": 1.0}),
+            (Vector((sx * 0.21, 0.22, 1.16)), 0.018, 0.020, {f"WingHumerus.{side}": 0.50, f"WingRadius.{side}": 0.50}),
+            (Vector((sx * 0.21, 0.36, 1.16)), 0.016, 0.017, {f"WingRadius.{side}": 1.0}),
+            (Vector((sx * 0.20, 0.48, 1.16)), 0.014, 0.015, {f"WingRadius.{side}": 0.50, f"WingHand.{side}": 0.50}),
+            (Vector((sx * 0.19, 0.60, 1.15)), 0.011, 0.012, {f"WingHand.{side}": 1.0}),
+            (Vector((sx * 0.17, 0.72, 1.13)), 0.008, 0.009, {f"WingHand.{side}": 1.0}),
         ]
         arm_pts = [p for p, _, _, _ in arm_spec]
         arm_frames = _parallel_frames(arm_pts, Vector((0, 0, 1)))
@@ -816,170 +961,187 @@ def build_lea(argv: list[str] | None = None) -> dict[str, Any]:
             arm_stations.append((pt, u_a, v_a, _leg_shape_fn(rx, rz, rz)))
             arm_w.append(bw)
         wing_arm_ob, wing_arm_wmap = loft_sculpted(
-            f"Wing_{side}", arm_stations, feather_cyan, seg=8, weights_per_station=arm_w
+            f"Wing_{side}", arm_stations, feather_mat, seg=8, weights_per_station=arm_w
         )
+        paint_vertex_colors(wing_arm_ob, lambda co, n: _mix_c(_F_PEARL, _F_CYAN, max(0.0, min(1.0, (co.y + 0.32) / 1.04))))
         bind(wing_arm_ob, f"WingHand.{side}", wing_arm_wmap)
 
-        out_n = Vector((sx * 0.92, 0.0, 0.38)).normalized()
+        out_n = Vector((sx * 0.90, 0.0, 0.42)).normalized()
 
-        # Row 1: Plush Overlapping Shoulder & Leading-Edge Coverts (10 scalloped feathers directly cloaking the wing bar!)
-        for i in range(10):
-            u = i / 9.0
-            root = Vector((sx * (0.15 + 0.095 * u), -0.25 + u * 0.47, 1.215 + 0.045 * math.sin(u * math.pi)))
-            length = 0.26 + 0.09 * math.sin(u * math.pi * 0.85)
-            lat = sx * (0.026 + 0.008 * (i % 2))
-            drop = 0.065 + 0.015 * (1.0 - u)
+        # Row 0: Plush Shoulder Mantle (5 feathers rooted on WingScapula.{side} — cloaks shoulder in ALL poses!)
+        for i in range(5):
+            u = i / 4.0
+            root = Vector((sx * (0.115 + 0.055 * u), -0.31 + u * 0.24, 1.155 + 0.032 * math.sin(u * math.pi)))
+            length = 0.24 + 0.05 * math.sin(u * math.pi)
+            lat = sx * (0.024 + 0.006 * (i % 2))
+            drop = 0.020 + 0.015 * (1.0 - u)
+            mid = root + Vector((lat * 1.1, length * 0.52, drop * 0.45))
+            tip = root + Vector((lat * 0.5, length, drop))
+            bind(feather_blade(f"ScapulaMantle_{side}_{i:02d}", root, mid, tip,
+                               width=0.095, thickness=0.015, blade_normal=out_n,
+                               material=feather_mat, n_stations=4,
+                               color_stops=(_F_PEARL, _F_PEARL, _F_CYAN)),
+                 f"WingScapula.{side}")
+
+        # Row 1: Overlapping Upper Coverts (9 scalloped feathers on WingCoverts.{side})
+        for i in range(9):
+            u = i / 8.0
+            root = Vector((sx * (0.165 + 0.055 * u), -0.12 + u * 0.38, 1.175 + 0.030 * math.sin(u * math.pi)))
+            length = 0.28 + 0.08 * math.sin(u * math.pi * 0.85)
+            lat = sx * (0.024 + 0.008 * (i % 2))
+            drop = -0.015 + 0.020 * (1.0 - u)
             mid = root + Vector((lat * 1.15, length * 0.52, drop * 0.40))
-            tip = root + Vector((lat * 0.55, length, drop))
-            mat = feather_pearl if i < 7 else feather_cyan
+            tip = root + Vector((lat * 0.50, length, drop))
+            c_mid = _mix_c(_F_PEARL, _F_CYAN, 0.35 + 0.55 * u)
+            c_tip = _mix_c(_F_CYAN, _F_LAV, max(0.0, (u - 0.55) / 0.45))
             bind(feather_blade(f"Covert_{side}_{i:02d}", root, mid, tip,
-                               width=0.105, thickness=0.016, blade_normal=out_n,
-                               material=mat, n_stations=4),
+                               width=0.096, thickness=0.015, blade_normal=out_n,
+                               material=feather_mat, n_stations=4,
+                               color_stops=(_F_PEARL, c_mid, c_tip)),
                  f"WingCoverts.{side}")
 
-        # Row 2: Slender Overlapping Secondaries (8 graceful curved feathers on SecondaryFan, clear above LeaBrand!)
+        # Row 2: Slender Overlapping Secondaries (8 graceful curved feathers on SecondaryFan.{side})
         for i in range(8):
             u = i / 7.0
-            root = Vector((sx * (0.252 - 0.012 * u), 0.16 + u * 0.32, 1.235 - 0.028 * u))
+            root = Vector((sx * (0.218 - 0.010 * u), 0.16 + u * 0.30, 1.185 - 0.018 * u))
             length = 0.34 + 0.08 * u
-            drop = -0.120 + 0.040 * u
-            lat = sx * (0.024 - 0.018 * u + 0.006 * (i % 2))
-            mid = root + Vector((lat * 1.2, length * 0.52, drop * 0.45))
-            tip = root + Vector((lat * 0.4 - sx * 0.018 * u, length, drop))
-            mat = (feather_cyan, feather_cyan, feather_cyan, feather_lav, feather_lav, feather_pink, feather_pink, feather_pink)[i]
+            drop = -0.095 + 0.045 * u
+            lat = sx * (0.022 - 0.014 * u + 0.006 * (i % 2))
+            mid = root + Vector((lat * 1.15, length * 0.52, drop * 0.45))
+            tip = root + Vector((lat * 0.40 - sx * 0.014 * u, length, drop))
+            c_root = _mix_c(_F_CYAN, _F_LAV, u * 0.65)
+            c_mid = _mix_c(_F_CYAN, _F_PINK, u * 0.80)
+            c_tip = _mix_c(_F_LAV, _F_PINK, u)
             bind(feather_blade(f"Secondary_{side}_{i:02d}", root, mid, tip,
-                               width=0.087, thickness=0.014, blade_normal=out_n,
-                               material=mat, n_stations=5),
+                               width=0.086, thickness=0.014, blade_normal=out_n,
+                               material=feather_mat, n_stations=5,
+                               color_stops=(c_root, c_mid, c_tip)),
                  f"SecondaryFan.{side}")
 
-        # Inner tertials bridge the exposed leading edge into a broad, layered fan.
-        # These reuse existing PrimaryFan2 bones/materials, so they add surface area
-        # without adding draw calls or changing any runtime landmark.
-        root_mats = (feather_cyan, feather_cyan, feather_lav,
-                     feather_lav, feather_pink, feather_pink)
-        for i, mat in enumerate(root_mats):
-            u = i / 5.0
-            root = Vector((sx * (0.145 + 0.080 * u), -0.20 + u * 0.42,
-                           1.225 + 0.022 * math.sin(u * math.pi)))
-            length = 0.31 + 0.06 * u
-            drop = 0.045 + 0.025 * u
-            lat = sx * (0.028 + 0.006 * (i % 2))
-            mid = root + Vector((lat * 1.05, length * 0.52, drop * 0.45))
-            tip = root + Vector((lat * 0.45 - sx * 0.012 * u, length, drop))
-            bind(feather_blade(f"PrimaryRoot_{side}_{i:02d}", root, mid, tip,
-                               width=0.078, thickness=0.013, blade_normal=out_n,
-                               material=mat, n_stations=5),
-                 f"PrimaryFan2.{side}")
-
-        # Row 3: Slender Inner Primaries (7 arched feathers on PrimaryFan2 bridging cleanly with ZERO gap!)
+        # Row 3: Slender Inner Primaries (7 arched feathers on PrimaryFan2.{side}, rooted cleanly on WingHand)
         for i in range(7):
             u = i / 6.0
-            root = Vector((sx * (0.244 - 0.020 * u), 0.38 + u * 0.24, 1.210 - 0.036 * u))
+            root = Vector((sx * (0.208 - 0.016 * u), 0.38 + u * 0.22, 1.175 - 0.025 * u))
             length = 0.36 + 0.09 * u
-            drop = -0.125 + 0.090 * u
-            lat = sx * (0.016 - 0.016 * u + 0.006 * (i % 2))
+            drop = -0.105 + 0.085 * u
+            lat = sx * (0.016 - 0.014 * u + 0.006 * (i % 2))
             mid = root + Vector((lat * 1.1, length * 0.52, drop * 0.45))
-            tip = root + Vector((lat * 0.2 - sx * 0.025 * u, length, drop))
-            mat = (feather_cyan, feather_lav, feather_lav, feather_pink, feather_pink, feather_pink, feather_lav)[i]
+            tip = root + Vector((lat * 0.2 - sx * 0.020 * u, length, drop))
+            c_root = _mix_c(_F_CYAN, _F_LAV, 0.35 + 0.55 * u)
+            c_mid = _mix_c(_F_LAV, _F_PINK, 0.35 + 0.60 * u)
+            c_tip = _mix_c(_F_PINK, _F_GOLD, max(0.0, (u - 0.5) * 1.2))
             bind(feather_blade(f"PrimaryInner_{side}_{i:02d}", root, mid, tip,
                                width=0.082, thickness=0.013, blade_normal=out_n,
-                               material=mat, n_stations=5),
+                               material=feather_mat, n_stations=5,
+                               color_stops=(c_root, c_mid, c_tip)),
                  f"PrimaryFan2.{side}")
 
-        # Row 4: Slender Sweeping Angelic Outer Primaries (8 staggered tapered flight feathers on PrimaryFan1!)
+        # Row 4: Slender Sweeping Angelic Outer Primaries (8 staggered tapered flight feathers on PrimaryFan1.{side})
         for i in range(8):
             u = i / 7.0
-            root = Vector((sx * (0.236 - 0.034 * u), 0.48 + u * 0.24, 1.198 - 0.052 * u))
+            root = Vector((sx * (0.198 - 0.028 * u), 0.48 + u * 0.22, 1.168 - 0.038 * u))
             length = 0.30 + 0.16 * math.sin((0.15 + 0.78 * u) * math.pi)
-            drop = -0.110 + 0.120 * u
-            lat = sx * (0.012 - 0.022 * u + 0.007 * (i % 2))
+            drop = -0.095 + 0.110 * u
+            lat = sx * (0.012 - 0.018 * u + 0.006 * (i % 2))
             mid = root + Vector((lat * 1.1, length * 0.54, drop * 0.42))
-            tip = root + Vector((-sx * (0.015 + 0.030 * u), length, drop + 0.024 * u))
-            mat = (feather_pink, feather_pink, feather_lav, feather_lav, feather_cyan, feather_cyan, feather_gold, feather_gold)[i]
+            tip = root + Vector((-sx * (0.012 + 0.026 * u), length, drop + 0.024 * u))
+            c_root = _mix_c(_F_LAV, _F_CYAN, u * 0.75)
+            c_mid = _mix_c(_F_PINK, _F_LAV, u * 0.65)
+            c_tip = _mix_c(_F_PINK, _F_GOLD, 0.25 + 0.75 * u)
             bind(feather_blade(f"PrimaryOuter_{side}_{i:02d}", root, mid, tip,
-                               width=0.072, thickness=0.012, blade_normal=out_n,
-                               material=mat, n_stations=5),
+                               width=0.074, thickness=0.012, blade_normal=out_n,
+                               material=feather_mat, n_stations=5,
+                               color_stops=(c_root, c_mid, c_tip)),
                  f"PrimaryFan1.{side}")
 
     # -------------------------------------------------------------- 5. Lush sculptural S-curved flowing mane & sweeping tail
-    # Romantic curled forelock landmark sweeping across crown & framing left temple cleanly behind eye!
     bind(hair_ribbon(
         "ManeForelock",
         [
-            Vector((0.00, -0.78, 1.65)),
-            Vector((0.054, -0.85, 1.68)),
-            Vector((0.110, -0.89, 1.62)),
-            Vector((0.128, -0.89, 1.52)),
-            Vector((0.112, -0.87, 1.43)),
+            Vector((0.00, -0.78, 1.63)),
+            Vector((0.054, -0.85, 1.67)),
+            Vector((0.108, -0.89, 1.62)),
+            Vector((0.126, -0.89, 1.52)),
+            Vector((0.110, -0.87, 1.43)),
         ],
-        width_base=0.058, thick_base=0.028, material=mane_pink, samples=7, seg=6,
+        width_base=0.058, thick_base=0.028, material=hair_mat, samples=7, seg=6,
         twist_rad=0.40, hint=Vector((1, 0, 0)),
+        color_stops=(_HAIR_ROSE, _HAIR_PINK, _HAIR_LAV),
     ), "ManeTuft")
 
     bind(hair_ribbon(
         "ManeForelock_R",
         [
-            Vector((0.00, -0.79, 1.65)),
-            Vector((-0.050, -0.85, 1.66)),
-            Vector((-0.102, -0.89, 1.59)),
-            Vector((-0.106, -0.88, 1.50)),
+            Vector((0.00, -0.79, 1.63)),
+            Vector((-0.050, -0.85, 1.65)),
+            Vector((-0.100, -0.89, 1.59)),
+            Vector((-0.104, -0.88, 1.50)),
         ],
-            width_base=0.040, thick_base=0.021, material=mane_lav, samples=5, seg=5,
+        width_base=0.042, thick_base=0.022, material=hair_mat, samples=5, seg=5,
         twist_rad=-0.35, hint=Vector((-1, 0, 0)),
+        color_stops=(_HAIR_PINK, _HAIR_LAV, _HAIR_CYAN),
     ), "ManeTuft")
 
-    # 10 lush flowing S-wave mane locks cascading cleanly outside the arched neck & shoulder (zero belly poke!)
-    mane_mats = (mane_pink, mane_lav, mane_pink, mane_cyan, mane_pink, mane_lav)
-    for i in range(10):
-        u = i / 9.0
-        y0 = -0.75 + u * 0.36
-        z0 = 1.65 - u * 0.34 + 0.075 * math.sin(u * math.pi)
-        side_x = 1.0 if i % 4 != 3 else -0.70
+    # 11 lush flowing S-wave mane locks embedded cleanly into the neck crest (zero crest shadow gap)
+    mane_palettes = (
+        (_HAIR_ROSE, _HAIR_PINK, _HAIR_LAV),
+        (_HAIR_PINK, _HAIR_LAV, _HAIR_CYAN),
+        (_HAIR_ROSE, _HAIR_LAV, _HAIR_PINK),
+        (_HAIR_PINK, _HAIR_CYAN, _HAIR_LAV),
+    )
+    for i in range(11):
+        u = i / 10.0
+        y0 = -0.75 + u * 0.37
+        z0 = 1.62 - u * 0.34 + 0.070 * math.sin(u * math.pi)
+        side_x = 1.0 if i % 4 != 3 else -0.78
         wave = math.sin(u * 4.5 + i * 0.65)
-        c0 = Vector((side_x * 0.016, y0, z0))
-        c1 = Vector((side_x * (0.128 + 0.022 * wave), y0 + 0.05, z0 - 0.04))
-        c2 = Vector((side_x * (0.205 + 0.030 * math.cos(u * 3.8)), y0 + 0.12, z0 - 0.16))
-        c3 = Vector((side_x * (0.210 + 0.034 * wave), y0 + 0.18, z0 - 0.28 - 0.04 * u))
-        c4 = Vector((side_x * (0.245 + 0.025 * wave), y0 + 0.24, z0 - 0.34 - 0.05 * u))
+        c0 = Vector((side_x * 0.004, y0, z0 - 0.022))
+        c1 = Vector((side_x * (0.124 + 0.020 * wave), y0 + 0.05, z0 - 0.04))
+        c2 = Vector((side_x * (0.200 + 0.028 * math.cos(u * 3.8)), y0 + 0.12, z0 - 0.16))
+        c3 = Vector((side_x * (0.206 + 0.032 * wave), y0 + 0.18, z0 - 0.28 - 0.04 * u))
+        c4 = Vector((side_x * (0.240 + 0.024 * wave), y0 + 0.24, z0 - 0.34 - 0.05 * u))
         bone = "ManeTuft" if i < 3 else "ManeLock"
         bind(hair_ribbon(
             f"ManeStrand_{i:02d}", [c0, c1, c2, c3, c4],
-            width_base=0.072 if side_x > 0 else 0.052,
-            thick_base=0.031 if side_x > 0 else 0.024,
-            material=mane_mats[i % len(mane_mats)],
+            width_base=0.074 if side_x > 0 else 0.056,
+            thick_base=0.032 if side_x > 0 else 0.026,
+            material=hair_mat,
             samples=7, seg=5, twist_rad=side_x * 0.46, hint=Vector((side_x, 0, 0)),
+            color_stops=mane_palettes[i % len(mane_palettes)],
         ), bone)
 
-    # Voluptuous sweeping S-curved arched tail fountain (dock tucked seamlessly inside rounded rump dome!)
+    # Voluptuous sweeping S-curved arched tail fountain
     bind(hair_ribbon(
         "TailRoot",
         [
             Vector((0.0, 0.50, 1.05)),
-            Vector((0.0, 0.70, 1.11)),
-            Vector((0.0, 0.94, 1.01)),
-            Vector((0.0, 1.06, 0.72)),
-            Vector((0.0, 1.22, 0.42)),
+            Vector((0.0, 0.70, 1.12)),
+            Vector((0.0, 0.94, 1.02)),
+            Vector((0.0, 1.05, 0.72)),
+            Vector((0.0, 1.24, 0.40)),
         ],
-        width_base=0.084, thick_base=0.054, material=mane_lav, samples=10, seg=10,
+        width_base=0.086, thick_base=0.054, material=hair_mat, samples=9, seg=8,
         hint=Vector((1, 0, 0)),
+        color_stops=(_HAIR_ROSE, _HAIR_LAV, _HAIR_CYAN),
     ), "TailBase")
 
-    for i in range(8):
-        u = (i / 7.0) * 2.0 - 1.0
+    for i in range(9):
+        u = (i / 8.0) * 2.0 - 1.0
         layer = i % 3
-        spread_x = u * (0.074 + 0.025 * layer)
-        arch_z = 1.12 + 0.032 * (1.0 - abs(u)) - 0.022 * layer
+        spread_x = u * (0.076 + 0.026 * layer)
+        arch_z = 1.13 + 0.034 * (1.0 - abs(u)) - 0.022 * layer
         c0 = Vector((spread_x * 0.12, 0.58, 1.06 - 0.015 * layer))
         c1 = Vector((spread_x * 0.52, 0.81 + 0.02 * layer, arch_z))
-        c2 = Vector((spread_x * 0.90 + 0.020 * math.sin(i * 1.4), 1.00 + 0.04 * layer, 0.93 - 0.04 * layer))
-        c3 = Vector((spread_x * 0.80 - 0.025 * math.sin(i * 1.4), 1.09 + 0.06 * layer, 0.64 - 0.05 * layer))
-        c4 = Vector((spread_x * 1.12 + 0.034 * math.cos(i * 1.1), 1.28 + 0.10 * layer, 0.36 - 0.04 * layer))
+        c2 = Vector((spread_x * 0.92 + 0.022 * math.sin(i * 1.4), 1.00 + 0.04 * layer, 0.94 - 0.04 * layer))
+        c3 = Vector((spread_x * 0.80 - 0.028 * math.sin(i * 1.4), 1.09 + 0.06 * layer, 0.64 - 0.05 * layer))
+        c4 = Vector((spread_x * 1.15 + 0.036 * math.cos(i * 1.1), 1.29 + 0.10 * layer, 0.35 - 0.04 * layer))
         bone = "TailBase" if i < 4 else "TailEnd"
         bind(hair_ribbon(
             f"TailStrand_{i:02d}", [c0, c1, c2, c3, c4],
             width_base=0.072, thick_base=0.032,
-            material=mane_mats[i % len(mane_mats)],
-            samples=7, seg=5, twist_rad=u * 0.40, hint=Vector((1, 0, 0)),
+            material=hair_mat,
+            samples=7, seg=5, twist_rad=u * 0.42, hint=Vector((1, 0, 0)),
+            color_stops=mane_palettes[i % len(mane_palettes)],
         ), bone)
 
     # -------------------------------------------------------------- 6. BOLD, CRISP, UNOBSTRUCTED "Lea" brand on right (-X) butt cheek
@@ -992,7 +1154,7 @@ def build_lea(argv: list[str] | None = None) -> dict[str, Any]:
     _CROUP_STATIONS = BODY_SPEC[2:6]  # y = 0.55, 0.47, 0.36, 0.18
 
     def _croup_pt(u_c: float, v_c: float, offset_m: float) -> Vector:
-        y = 0.52 - u_c * 0.30
+        y = 0.54 - u_c * 0.33
         s_a, s_b = _CROUP_STATIONS[0], _CROUP_STATIONS[1]
         for k in range(len(_CROUP_STATIONS) - 1):
             if _CROUP_STATIONS[k][0] >= y >= _CROUP_STATIONS[k + 1][0]:
@@ -1005,8 +1167,7 @@ def build_lea(argv: list[str] | None = None) -> dict[str, Any]:
         rzb = s_a[4] + (s_b[4] - s_a[4]) * f
         t_pinch = s_a[6] + (s_b[6] - s_a[6]) * f
         b_full = s_a[7] + (s_b[7] - s_a[7]) * f
-        # Centered cleanly on the rounded right butt cheek: above thigh blend, below folded wing!
-        phi = math.radians(-30.0 + v_c * 66.0)
+        phi = math.radians(-28.0 + v_c * 68.0)
         ang = math.pi - phi
         dx, dz = _body_shape_fn(rx, rzt, rzb, t_pinch, b_full, 0.0)(ang)
         nx, nz = -math.cos(phi), math.sin(phi)
@@ -1084,21 +1245,23 @@ def build_lea(argv: list[str] | None = None) -> dict[str, Any]:
         mod.use_vertex_groups = True
         mod.use_bone_envelopes = False
 
-    # -------------------------------------------------------------- batch by bone + material
-    KEEP_SEPARATE = LANDMARKS | {"EquineBody", "EquineHead", "LegChain_FL", "LegChain_FR", "LegChain_RL", "LegChain_RR"}
-    batches: dict[tuple[str, str], list[Any]] = defaultdict(list)
+    # -------------------------------------------------------------- batch by material (preserving 15 landmarks)
+    # Joining non-landmark skinned meshes by material alone preserves all vertex_groups
+    # on LeaRig while cutting draw calls from ~72 down to ~22-26.
+    KEEP_SEPARATE = LANDMARKS
+    batches: dict[str, list[Any]] = defaultdict(list)
     merged: list[tuple[Any, str]] = []
     for ob, bone_name in parts:
-        if ob.name in KEEP_SEPARATE or ob in multi_weights:
+        if ob.name in KEEP_SEPARATE:
             merged.append((ob, bone_name))
             continue
         mat_name = ob.data.materials[0].name if ob.data.materials else ""
-        batches[(bone_name, mat_name)].append(ob)
-    for (bone_name, mat_name), obs in batches.items():
-        target_name = f"Lea_{bone_name}_{mat_name}"
+        batches[mat_name].append(ob)
+    for mat_name, obs in batches.items():
+        target_name = f"Lea_Batch_{mat_name}"
         if len(obs) == 1:
             obs[0].name = target_name
-            merged.append((obs[0], bone_name))
+            merged.append((obs[0], "Spine"))
             continue
         bpy.ops.object.select_all(action="DESELECT")
         for o in obs:
@@ -1107,7 +1270,7 @@ def build_lea(argv: list[str] | None = None) -> dict[str, Any]:
         bpy.ops.object.join()
         joined = obs[0]
         joined.name = target_name
-        merged.append((joined, bone_name))
+        merged.append((joined, "Spine"))
     parts = merged
     print(f"[QA] batched into {len(parts)} skinned meshes")
 
@@ -1177,52 +1340,50 @@ def build_lea(argv: list[str] | None = None) -> dict[str, Any]:
     def _wing_fold(pb: Any, open_amount: float = 0.0, flap: float = 0.0) -> None:
         """Rest pose is CLOSED/FOLDED compactly along upper back above LeaBrand.
         open_amount=0 keeps wings strictly CLOSED; open_amount=1 unfolds the soaring
-        angelic span (>1.18 m hand reach!) with ONE seamless continuous fan of slender feathers!"""
+        angelic V-span (>1.25 m hand reach!) with ONE seamless continuous fan of feathers."""
         for side in ("L", "R"):
             sign = 1.0 if side == "L" else -1.0
             out = open_amount
-            # Heroic wide & soaring angelic V-span. The larger scapula sweep
-            # gives the flight pose a clear silhouette beyond the body width.
+            # Heroic arched Pegasus V-sweep: scapula lifts & sweeps outward, humerus arches up.
             pb[f"WingScapula.{side}"].rotation_euler = (
-                0.10 * out + flap * 0.26,
-                sign * (0.34 * out),
-                -sign * (0.02 + 1.24 * out),
+                0.16 * out + flap * 0.24,
+                sign * (0.38 * out),
+                -sign * (0.02 + 1.26 * out),
             )
             pb[f"WingHumerus.{side}"].rotation_euler = (
-                0.62 * out + flap * 0.34,
-                sign * (0.08 * out),
-                -sign * (0.01 + 0.34 * out),
+                0.56 * out + flap * 0.30,
+                sign * (0.10 * out),
+                -sign * (0.01 + 0.30 * out),
             )
             pb[f"WingRadius.{side}"].rotation_euler = (
-                0.14 * out + flap * 0.24,
+                0.16 * out + flap * 0.22,
                 0.0,
-                -sign * (0.01 + 0.12 * out),
+                -sign * (0.01 + 0.10 * out),
             )
             pb[f"WingHand.{side}"].rotation_euler = (
-                0.10 * out + flap * 0.18,
+                0.12 * out + flap * 0.16,
                 0.0,
                 -sign * (0.01 + 0.06 * out),
             )
-            # SEAMLESS CONTINUOUS FAN: smooth closely-spaced tier pitches (-0.42 -> -0.44 -> -0.26 -> -0.09)
-            # so all layered feathers form ONE cohesive angelic Pegasus wing (zero paddle gaps!)
+            # Continuous overlapping fan from coverts -> secondaries -> inner -> outer primaries
             pb[f"WingCoverts.{side}"].rotation_euler = (
-                -0.42 * out + flap * 0.10,
-                sign * (-0.18 * out),
-                sign * (0.16 * out),
+                -0.36 * out + flap * 0.10,
+                sign * (-0.16 * out),
+                sign * (0.14 * out),
             )
             pb[f"SecondaryFan.{side}"].rotation_euler = (
-                -0.44 * out + flap * 0.14,
-                sign * (-0.16 * out),
-                sign * (0.20 * out),
+                -0.38 * out + flap * 0.14,
+                sign * (-0.14 * out),
+                sign * (0.18 * out),
             )
             pb[f"PrimaryFan2.{side}"].rotation_euler = (
-                -0.26 * out + flap * 0.16,
-                sign * (-0.12 * out),
-                sign * (0.12 * out),
+                -0.22 * out + flap * 0.16,
+                sign * (-0.10 * out),
+                sign * (0.10 * out),
             )
             pb[f"PrimaryFan1.{side}"].rotation_euler = (
-                -0.09 * out + flap * 0.20,
-                sign * (-0.05 * out),
+                -0.08 * out + flap * 0.20,
+                sign * (-0.04 * out),
                 sign * (0.04 * out),
             )
 
@@ -1380,8 +1541,10 @@ def build_lea(argv: list[str] | None = None) -> dict[str, Any]:
     scene.camera = cam
     scene.render.engine = "BLENDER_EEVEE" if "BLENDER_EEVEE" in \
         bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items.keys() else "BLENDER_EEVEE_NEXT"
-    scene.render.resolution_x = 1024
-    scene.render.resolution_y = 1024
+    if hasattr(scene.eevee, "taa_render_samples"):
+        scene.eevee.taa_render_samples = 16
+    scene.render.resolution_x = 768
+    scene.render.resolution_y = 768
     scene.view_settings.look = "AgX - Base Contrast"
 
     # -------------------------------------------------------------- QA metrics
@@ -1475,7 +1638,8 @@ def build_lea(argv: list[str] | None = None) -> dict[str, Any]:
     bpy.ops.export_scene.gltf(
         filepath=glb_path, export_format="GLB", use_selection=True, export_yup=True,
         export_cameras=False, export_lights=False, export_animations=True,
-        export_nla_strips=True, export_draco_mesh_compression_enable=False,
+        export_nla_strips=True, export_vertex_color="ACTIVE",
+        export_draco_mesh_compression_enable=False,
     )
     print("GLB_SAVED", glb_path)
 
@@ -1521,6 +1685,12 @@ def build_lea(argv: list[str] | None = None) -> dict[str, Any]:
         cam.data.lens = 34
         cam.rotation_euler = (Vector((0, 0.15, 1.45)) - cam.location).to_track_quat("-Z", "Y").to_euler()
         scene.render.filepath = os.path.join(previews, "lea_boom_open.png")
+        bpy.ops.render.render(write_still=True)
+        print("PREVIEW", scene.render.filepath)
+        cam.location = (0.0, 4.2, 2.2)
+        cam.data.lens = 34
+        cam.rotation_euler = (Vector((0, 0.15, 1.35)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+        scene.render.filepath = os.path.join(previews, "lea_boom_back.png")
         bpy.ops.render.render(write_still=True)
         print("PREVIEW", scene.render.filepath)
         for pb in pose:
