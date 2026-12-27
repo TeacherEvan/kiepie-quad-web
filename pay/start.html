@@ -136,11 +136,13 @@ function start() {
     body: JSON.stringify({ product: sel, currency: cur, email: email }),
     signal: ctrl ? ctrl.signal : undefined
   }).then(function (r) {
-    if (r.ok === false) throw new Error('http_' + r.status);
-    return r.json();
-  }).then(function (j) {
+    return r.json().catch(function () { return null; }).then(function (j) {
+      return { ok: r.ok !== false, j: j };
+    });
+  }).then(function (res) {
     if (timer) clearTimeout(timer);
-    if (j && j.ok && typeof j.authorization_url === 'string' &&
+    var j = res.j;
+    if (res.ok && j && j.ok && typeof j.authorization_url === 'string' &&
         j.authorization_url.lastIndexOf('https://checkout.paystack.com/', 0) === 0) {
       window.location.assign(j.authorization_url);
     } else {

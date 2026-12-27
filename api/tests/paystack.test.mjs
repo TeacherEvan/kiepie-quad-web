@@ -854,7 +854,7 @@ test('P2-1/P2-2/P2-3: pay/callback.html handles 502 and blocked localStorage; pa
 
 	function runCb(fetchImpl, storageImpl) {
 		const byId = {};
-		const getEl = (id) => byId[id] || (byId[id] = { id, hidden: id === 'act' || id === 'retry' || id === 'note', textContent: '' });
+		const getEl = (id) => byId[id] || (byId[id] = { id, hidden: id === 'act' || id === 'retry' || id === 'note' || id === 'restore', textContent: '' });
 		const ctx = vm.createContext({
 			window: { location: { search: '?reference=' + ref } },
 			localStorage: storageImpl,
@@ -872,6 +872,8 @@ test('P2-1/P2-2/P2-3: pay/callback.html handles 502 and blocked localStorage; pa
 		return byId;
 	}
 
+	assert.match(cbHtml, /<a id="restore" class="big sec" href="\/pay\/restore\.html" hidden>/);
+
 	const outage = runCb(
 		async () => ({ ok: false, status: 502, json: async () => ({ ok: false, error: 'upstream' }) }),
 		{ setItem() {} },
@@ -880,6 +882,7 @@ test('P2-1/P2-2/P2-3: pay/callback.html handles 502 and blocked localStorage; pa
 	assert.equal(outage.title.textContent, 'CONNECTION PROBLEM');
 	assert.equal(outage.act.hidden, false);
 	assert.equal(outage.retry.hidden, false);
+	assert.ok(!outage.restore || outage.restore.hidden === true);
 	assert.ok(outage.sub.textContent.includes(ref) || outage.help.textContent.includes(ref));
 
 	const blocked = runCb(
@@ -888,6 +891,7 @@ test('P2-1/P2-2/P2-3: pay/callback.html handles 502 and blocked localStorage; pa
 	);
 	await new Promise((resolve) => setImmediate(resolve));
 	assert.ok(!/is ready/i.test(blocked.sub.textContent), 'must not claim ready when localStorage failed');
+	assert.equal(blocked.restore.hidden, false, 'clickable /pay/restore.html link must be revealed when save is blocked');
 	assert.ok(blocked.sub.textContent.includes(ref) || blocked.help.textContent.includes(ref));
 	assert.match(blocked.sub.textContent + ' ' + blocked.help.textContent, /restore/i);
 
@@ -1173,4 +1177,94 @@ test('Finding 6: webhook logs charge.dispute.resolve with nested data.transactio
 	} finally {
 		restoreEnv('PAYSTACK_SECRET_KEY', prevSecret);
 	}
+});
+
+test('Finding 2: pay/start.html start() surfaces HTTP 400 error JSON, falls back on unparseable 502, and handles network error', async () => {
+	const html = fs.readFileSync(startHtmlPath, 'utf8');
+	const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+
+	async function runStart(initFetch) {
+		function makeEl(tag) {
+			const el = {
+				tag,
+				children: [],
+				attrs: {},
+				handlers: {},
+				className: '',
+				tabIndex: 0,
+				disabled: false,
+				hidden: false,
+				value: '',
+				href: '',
+				_text: '',
+				setAttribute(k, v) { this.attrs[k] = String(v); },
+				getAttribute(k) { return this.attrs[k]; },
+				addEventListener(type, fn) { (this.handlers[type] || (this.handlers[type] = [])).push(fn); },
+				appendChild(child) { this.children.push(child); return child; },
+				dispatch(type, ev = {}) { for (const fn of this.handlers[type] || []) fn(ev); },
+			};
+			Object.defineProperty(el, 'textContent', {
+				get() { return this._text; },
+				set(v) { this._text = String(v); this.children.length = 0; },
+			});
+			return el;
+		}
+		const ids = ['products', 'currow', 'go', 'email', 'err', 'note', 'don', 'donlinks', 'donnote'];
+		const byId = Object.fromEntries(ids.map((id) => [id, makeEl(id)]));
+		const ctx = vm.createContext({
+			window: { location: { search: '', assign() {} } },
+			document: {
+				getElementById(id) { return byId[id] || (byId[id] = makeEl(id)); },
+				createElement(tag) { return makeEl(tag); },
+			},
+			fetch: async (url) => {
+				if (url === '/api/paystack/config') {
+					return {
+						ok: true,
+						status: 200,
+						json: async () => ({
+							ok: true,
+							enabled: true,
+							note: 'supporter note',
+							currencies: ['ZAR', 'USD'],
+							products: { lea: { label: 'Lea Unicorn', prices: { ZAR: 2000, USD: 100 } } },
+							donations: {},
+						}),
+					};
+				}
+				return initFetch();
+			},
+			URLSearchParams,
+			AbortController,
+			setTimeout,
+			clearTimeout,
+			console,
+		});
+		vm.runInContext(script, ctx);
+		await new Promise((resolve) => setImmediate(resolve));
+		byId.products.children[0].dispatch('click');
+		byId.go.dispatch('click');
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		return byId;
+	}
+
+	const http400 = await runStart(async () => ({
+		ok: false,
+		status: 400,
+		json: async () => ({ ok: false, error: 'Selected currency is not enabled — please pay in ZAR.' }),
+	}));
+	assert.equal(http400.err.textContent, 'Selected currency is not enabled — please pay in ZAR.');
+	assert.equal(http400.go.disabled, false);
+
+	const http502 = await runStart(async () => ({
+		ok: false,
+		status: 502,
+		json: async () => { throw new SyntaxError('Unexpected token <'); },
+	}));
+	assert.match(http502.err.textContent, /Checkout is not available/);
+	assert.equal(http502.go.disabled, false);
+
+	const netErr = await runStart(async () => { throw new Error('offline'); });
+	assert.match(netErr.err.textContent, /Network hiccup/);
+	assert.equal(netErr.go.disabled, false);
 });

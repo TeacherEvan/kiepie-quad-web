@@ -31,6 +31,7 @@
   <div id="act" hidden>
     <a class="big" href="/">BACK TO THE GAME</a>
     <a id="retry" class="big sec" href="/pay/start.html" hidden>TRY AGAIN</a>
+    <a id="restore" class="big sec" href="/pay/restore.html" hidden>RESTORE PURCHASE</a>
   </div>
   <p class="help" id="help"></p>
 </main>
@@ -82,6 +83,7 @@ fetch('/api/paystack/verify', {
       $('sub').textContent = 'Your payment succeeded, but this browser blocked saving the unlock. Allow site data or open /pay/restore.html with your reference.';
       $('help').textContent = 'Receipt reference: ' + ref;
       $('act').hidden = false;
+      $('restore').hidden = false;
       return;
     }
     $('st').textContent = '🎉';
