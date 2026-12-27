@@ -44,8 +44,8 @@ module.exports = async (req, res) => {
 		return;
 	}
 	if (
-		!rateLimit(reference, 'restore_ref', 15, 60_000) ||
-		!rateLimit('__global__', 'restore_global', 100, 60_000)
+		!rateLimit('__global__', 'restore_global', 100, 60_000) ||
+		!rateLimit(reference, 'restore_ref', 15, 60_000)
 	) {
 		sendTooManyRequests(res, 'Slow down and try again shortly.');
 		return;

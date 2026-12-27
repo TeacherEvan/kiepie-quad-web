@@ -81,8 +81,8 @@ function assertPayMatches(product, currency, tx, expectedRef) {
 	)) {
 		return false;
 	}
-	if (typeof expectedRef === 'string' && expectedRef.length > 0 && tx.reference !== undefined && tx.reference !== null) {
-		if (String(tx.reference).trim() !== expectedRef) return false;
+	if (typeof expectedRef === 'string' && expectedRef.length > 0) {
+		if (typeof tx.reference !== 'string' || tx.reference.trim() !== expectedRef) return false;
 	}
 	if (tx.metadata && typeof tx.metadata === 'object') {
 		if (typeof tx.metadata.product === 'string' && tx.metadata.product !== '' && tx.metadata.product !== product) {

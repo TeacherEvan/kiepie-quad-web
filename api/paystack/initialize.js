@@ -26,8 +26,8 @@ module.exports = async (req, res) => {
 		return;
 	}
 	if (
-		!rateLimit(clientIp(req), 'init', 10, 60_000) ||
-		!rateLimit('__global__', 'init_global', 60, 60_000)
+		!rateLimit('__global__', 'init_global', 60, 60_000) ||
+		!rateLimit(clientIp(req), 'init', 10, 60_000)
 	) {
 		sendTooManyRequests(res, 'Too many initiation attempts — try again in a minute.');
 		return;
@@ -98,7 +98,7 @@ module.exports = async (req, res) => {
 	let authUrl;
 	try {
 		const parsedUrl = new URL(paystack.data.authorization_url);
-		if (parsedUrl.protocol !== 'https:' || parsedUrl.hostname !== 'checkout.paystack.com') {
+		if (parsedUrl.origin !== 'https://checkout.paystack.com' || parsedUrl.username || parsedUrl.password) {
 			throw new Error('unexpected_host');
 		}
 		authUrl = parsedUrl.href;

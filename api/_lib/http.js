@@ -208,11 +208,13 @@ function rateLimit(ip, key, max, windowMs) {
 	// timestamp immediately after insertion.
 	if (buckets.size > 4096) {
 		for (const [k, v] of buckets) {
+			if (k.startsWith('__global__:')) continue;
 			if (!v.length || now - v[v.length - 1] > windowMs) buckets.delete(k);
 		}
 		if (buckets.size > 4096) {
 			for (const k of buckets.keys()) {
 				if (buckets.size <= 2048) break;
+				if (k.startsWith('__global__:')) continue;
 				buckets.delete(k);
 			}
 		}
