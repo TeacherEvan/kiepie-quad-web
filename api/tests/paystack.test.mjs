@@ -719,3 +719,130 @@ test('pay/restore.html: reports a blocked localStorage write instead of claiming
 	assert.ok(!byId.back || byId.back.hidden === true, 'BACK TO THE GAME link must stay hidden');
 	assert.equal(byId.go.disabled, false);
 });
+
+test('P1-2/P1-3/P1-5: origin allowlist, prod rate-limit guard, tx reference/metadata binding, redirect host check, and webhook hardening', async () => {
+	const saved = {
+		PAYSTACK_SECRET_KEY: process.env.PAYSTACK_SECRET_KEY,
+		PAYWALL_ENABLED: process.env.PAYWALL_ENABLED,
+		KIEPIE_RATE_DISABLE: process.env.KIEPIE_RATE_DISABLE,
+		VERCEL_ENV: process.env.VERCEL_ENV,
+		KIEPIE_SITE_ORIGIN: process.env.KIEPIE_SITE_ORIGIN,
+	};
+	const prevFetch = globalThis.fetch;
+	process.env.PAYSTACK_SECRET_KEY = 'test-secret-key-12345';
+	delete process.env.PAYWALL_ENABLED;
+	process.env.KIEPIE_SITE_ORIGIN = 'https://kiepie-quad-web.vercel.app';
+	try {
+		// 1. Disallowed Origin rejected with 403 and no ACAO header across initialize, verify, restore
+		for (const handler of [initialize, verify, restore]) {
+			const res = mockRes();
+			await handler({
+				method: 'POST',
+				headers: { host: 'kiepie-quad-web.vercel.app', origin: 'https://evil.example' },
+				body: {},
+			}, res);
+			assert.equal(res.statusCode, 403);
+			assert.equal(res.headers['Access-Control-Allow-Origin'], undefined);
+		}
+		// Allowlisted Origin reflected with Vary: Origin
+		const preflight = mockRes();
+		await verify({
+			method: 'OPTIONS',
+			headers: { host: 'kiepie-quad-web.vercel.app', origin: 'https://kiepie-quad-web.vercel.app' },
+		}, preflight);
+		assert.equal(preflight.statusCode, 204);
+		assert.equal(preflight.headers['Access-Control-Allow-Origin'], 'https://kiepie-quad-web.vercel.app');
+		assert.equal(preflight.headers.Vary, 'Origin');
+
+		// 2. KIEPIE_RATE_DISABLE=1 is ignored when VERCEL_ENV=production
+		process.env.VERCEL_ENV = 'production';
+		process.env.KIEPIE_RATE_DISABLE = '1';
+		http._buckets.clear();
+		for (let i = 0; i < 10; i += 1) {
+			assert.equal(http.rateLimit('198.51.100.42', 'prod_test', 10, 60000), true);
+		}
+		assert.equal(http.rateLimit('198.51.100.42', 'prod_test', 10, 60000), false);
+		delete process.env.VERCEL_ENV;
+		process.env.KIEPIE_RATE_DISABLE = '1';
+
+		// 3. assertPayMatches binds tx.reference and tx.metadata.product/app
+		const ref = 'kp-lea-ZAR-' + '1'.repeat(32);
+		assert.equal(pricing.assertPayMatches('lea', 'ZAR', {
+			status: 'success', amount: 2000, currency: 'ZAR', reference: ref,
+		}, ref), true);
+		assert.equal(pricing.assertPayMatches('lea', 'ZAR', {
+			status: 'success', amount: 2000, currency: 'ZAR', reference: 'kp-lea-ZAR-' + '2'.repeat(32),
+		}, ref), false);
+		assert.equal(pricing.assertPayMatches('lea', 'ZAR', {
+			status: 'success', amount: 2000, currency: 'ZAR', reference: ref, metadata: { product: 'bigben' },
+		}, ref), false);
+		assert.equal(pricing.assertPayMatches('lea', 'ZAR', {
+			status: 'success', amount: 2000, currency: 'ZAR', reference: ref, metadata: { app: 'shapekeeper' },
+		}, ref), false);
+
+		// verify.js trims whitespace on reference
+		globalThis.fetch = async () => ({
+			status: 200,
+			json: async () => ({
+				status: true,
+				data: { status: 'success', amount: 2000, currency: 'ZAR', reference: ref },
+			}),
+		});
+		const trimRes = mockRes();
+		await verify({ method: 'POST', headers: {}, body: { reference: `  ${ref}  ` } }, trimRes);
+		assert.equal(trimRes.statusCode, 200);
+		assert.equal(JSON.parse(trimRes.body).valid, true);
+
+		// 4. initialize rejects non-checkout.paystack.com authorization_url with 502
+		globalThis.fetch = async () => ({
+			status: 200,
+			json: async () => ({
+				status: true,
+				data: { authorization_url: 'https://evil.example/pay' },
+			}),
+		});
+		const badUrlRes = mockRes();
+		await initialize({
+			method: 'POST',
+			headers: { host: 'kiepie-quad-web.vercel.app' },
+			body: { product: 'lea', currency: 'ZAR' },
+		}, badUrlRes);
+		assert.equal(badUrlRes.statusCode, 502);
+
+		// 5. webhook handles charge.refunded, nested data.transaction.reference, and rejects >64KiB pre-parsed body
+		const chargeRefBody = JSON.stringify({ event: 'charge.refunded', data: { reference: ref } });
+		const chargeRefRes = mockRes();
+		await webhook({
+			method: 'POST',
+			headers: { 'x-paystack-signature': webhook.computeHmac(chargeRefBody) },
+			body: chargeRefBody,
+		}, chargeRefRes);
+		assert.equal(chargeRefRes.statusCode, 200);
+		assert.equal(JSON.parse(chargeRefRes.body).action, 'logged');
+
+		const disputeNestedBody = JSON.stringify({
+			event: 'charge.dispute.create',
+			data: { transaction: { reference: ref } },
+		});
+		const disputeRes = mockRes();
+		await webhook({
+			method: 'POST',
+			headers: { 'x-paystack-signature': webhook.computeHmac(disputeNestedBody) },
+			body: disputeNestedBody,
+		}, disputeRes);
+		assert.equal(disputeRes.statusCode, 200);
+		assert.equal(JSON.parse(disputeRes.body).action, 'logged');
+		assert.equal(JSON.parse(disputeRes.body).reference, ref);
+
+		const bigStringRes = mockRes();
+		await webhook({
+			method: 'POST',
+			headers: {},
+			body: 'a'.repeat(70000),
+		}, bigStringRes);
+		assert.equal(bigStringRes.statusCode, 413);
+	} finally {
+		globalThis.fetch = prevFetch;
+		for (const [k, v] of Object.entries(saved)) restoreEnv(k, v);
+	}
+});

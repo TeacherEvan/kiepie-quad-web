@@ -157,8 +157,49 @@ function clientIp(req) {
 // (Upstash) arrives together with the refund ledger (plan O8).
 const buckets = new Map();
 
+function sendTooManyRequests(res, msg) {
+	res.setHeader('Retry-After', '60');
+	sendJson(res, 429, { ok: false, error: msg });
+}
+
+function checkOrigin(req, res, methods = 'POST, OPTIONS') {
+	const { siteOrigin } = require('./pricing.js');
+	res.setHeader('Vary', 'Origin');
+	res.setHeader('Access-Control-Allow-Methods', methods);
+	res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+	const rawOrigin = req.headers && req.headers.origin;
+	const origin = typeof rawOrigin === 'string' ? rawOrigin.trim() : '';
+	if (origin) {
+		const allowed = new Set(['https://kiepie-quad-web.vercel.app']);
+		const resolved = siteOrigin(req);
+		if (resolved) allowed.add(resolved);
+		let ok = allowed.has(origin);
+		if (!ok && process.env.VERCEL_ENV !== 'production') {
+			try {
+				const u = new URL(origin);
+				if (u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1')) {
+					ok = true;
+				}
+			} catch (_e) {
+				ok = false;
+			}
+		}
+		if (!ok) {
+			sendJson(res, 403, { ok: false, error: 'Origin not allowed' });
+			return { allowed: false, preflight: false };
+		}
+		res.setHeader('Access-Control-Allow-Origin', origin);
+	}
+	if (req.method === 'OPTIONS') {
+		res.statusCode = 204;
+		res.end();
+		return { allowed: true, preflight: true };
+	}
+	return { allowed: true, preflight: false };
+}
+
 function rateLimit(ip, key, max, windowMs) {
-	if (process.env.KIEPIE_RATE_DISABLE === '1') return true;
+	if (process.env.KIEPIE_RATE_DISABLE === '1' && process.env.VERCEL_ENV !== 'production') return true;
 	const now = Date.now();
 	const slot = ip + ':' + key;
 
@@ -196,7 +237,7 @@ function hasUsableSecret(val) {
 }
 
 /** fetch with timeout to Paystack */
-module.exports = { API_PREFIX, sendJson, badRequest, logLine, readJsonBody, clientIp, rateLimit, hasUsableSecret };
+module.exports = { API_PREFIX, sendJson, badRequest, sendTooManyRequests, checkOrigin, logLine, readJsonBody, clientIp, rateLimit, hasUsableSecret };
 
 /** convenience passthrough to keep callers terse */
 module.exports.paystackFetch = async function paystackFetch(path, secret, opts = {}) {

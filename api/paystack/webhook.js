@@ -15,15 +15,17 @@ const { sendJson, logLine, hasUsableSecret } = require('../_lib/http.js');
 // Shared secret from env; empty or [SENSITIVE] placeholder → webhook disabled (returns 503).
 const SECRET = () => (hasUsableSecret(process.env.PAYSTACK_SECRET_KEY) ? process.env.PAYSTACK_SECRET_KEY.trim() : '');
 
-const MAX_BODY_BYTES = 16384;
+const MAX_BODY_BYTES = 65536;
 
 // Events that affect an already-issued unlock. Everything else is ACKed with
 // ignored:true so Paystack stops retrying; no side effects are taken.
 const RELEVANT_EVENTS = new Set([
+	'charge.refunded',
 	'refund.processed',
 	'refund.success',
 	'charge.dispute.create',
 	'charge.dispute.success',
+	'charge.dispute.resolve',
 ]);
 
 function computeHmac(rawBody) {
@@ -47,10 +49,25 @@ function verifyHmac(rawBody, signature) {
 }
 
 async function readRawBody(req) {
-	if (Buffer.isBuffer(req.body)) return req.body;
-	if (typeof req.body === 'string') return Buffer.from(req.body, 'utf8');
+	if (Buffer.isBuffer(req.body)) {
+		if (req.body.length > MAX_BODY_BYTES) {
+			throw Object.assign(new Error('payload too large'), { code: 'TOO_LARGE' });
+		}
+		return req.body;
+	}
+	if (typeof req.body === 'string') {
+		const buf = Buffer.from(req.body, 'utf8');
+		if (buf.length > MAX_BODY_BYTES) {
+			throw Object.assign(new Error('payload too large'), { code: 'TOO_LARGE' });
+		}
+		return buf;
+	}
 	if (req.body && typeof req.body === 'object') {
-		return Buffer.from(JSON.stringify(req.body), 'utf8');
+		const buf = Buffer.from(JSON.stringify(req.body), 'utf8');
+		if (buf.length > MAX_BODY_BYTES) {
+			throw Object.assign(new Error('payload too large'), { code: 'TOO_LARGE' });
+		}
+		return buf;
 	}
 	if (req.readableEnded) return Buffer.alloc(0);
 	const chunks = [];
@@ -101,9 +118,11 @@ async function webhookHandler(req, res) {
 		return;
 	}
 
-	// Paystack wraps the transaction in data; refund.processed uses transaction_reference.
+	// Paystack wraps the transaction in data; refund.processed uses transaction_reference
+	// and dispute events carry nested data.transaction.reference.
 	const data = body && typeof body.data === 'object' && body.data ? body.data : {};
-	const rawRef = data.transaction_reference || data.reference;
+	const nestedRef = data.transaction && typeof data.transaction === 'object' ? data.transaction.reference : '';
+	const rawRef = data.transaction_reference || nestedRef || data.reference;
 	const reference = typeof rawRef === 'string' ? rawRef.trim() : '';
 	const event = typeof body.event === 'string' ? body.event : '';
 

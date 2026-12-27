@@ -1,10 +1,12 @@
 'use strict';
 
 const { assertPayMatches, parseReference } = require('../_lib/pricing.js');
-const { badRequest, clientIp, logLine, rateLimit, readJsonBody, sendJson, hasUsableSecret } = require('../_lib/http.js');
+const { badRequest, checkOrigin, clientIp, logLine, rateLimit, readJsonBody, sendJson, sendTooManyRequests, hasUsableSecret } = require('../_lib/http.js');
 const SECRET = () => (hasUsableSecret(process.env.PAYSTACK_SECRET_KEY) ? process.env.PAYSTACK_SECRET_KEY.trim() : '');
 
 module.exports = async (req, res) => {
+	const cors = checkOrigin(req, res, 'POST, OPTIONS');
+	if (!cors.allowed || cors.preflight) return;
 	if (req.method !== 'POST') {
 		res.statusCode = 405;
 		res.setHeader('Allow', 'POST');
@@ -16,7 +18,7 @@ module.exports = async (req, res) => {
 		return;
 	}
 	if (!rateLimit(clientIp(req), 'verify', 60, 60_000)) {
-		sendJson(res, 429, { ok: false, error: 'Slow down and try again shortly.' });
+		sendTooManyRequests(res, 'Slow down and try again shortly.');
 		return;
 	}
 
@@ -30,16 +32,24 @@ module.exports = async (req, res) => {
 
 	// The reference travels in the POST body, never the URL — it is the plain
 	// bearer token for this purchase.
-	const order = parseReference(String(body.reference || ''));
+	const reference = String(body.reference || '').trim();
+	const order = parseReference(reference);
 	if (!order) {
 		sendJson(res, 200, { ok: true, valid: false });
+		return;
+	}
+	if (
+		!rateLimit(reference, 'verify_ref', 15, 60_000) ||
+		!rateLimit('__global__', 'verify_global', 240, 60_000)
+	) {
+		sendTooManyRequests(res, 'Slow down and try again shortly.');
 		return;
 	}
 
 	const { paystackFetch } = require('../_lib/http.js');
 	let tx = null;
 	try {
-		const r = await paystackFetch('/transaction/verify/' + encodeURIComponent(body.reference), SECRET());
+		const r = await paystackFetch('/transaction/verify/' + encodeURIComponent(reference), SECRET());
 		// 4xx with {status:false} means an unknown reference (invalid receipt);
 		// 429/5xx is a transient Paystack outage and must surface as 502, not as
 		// "payment not found".
@@ -61,8 +71,8 @@ module.exports = async (req, res) => {
 		return;
 	}
 
-	// ONE shared assertion, straight from the constants — status + amount + currency.
-	const valid = assertPayMatches(order.product, order.currency, tx);
+	// ONE shared assertion, straight from the constants — status + amount + currency + reference.
+	const valid = assertPayMatches(order.product, order.currency, tx, reference);
 	logLine('verified', { product: order.product, currency: order.currency, valid });
 	sendJson(res, 200, {
 		ok: true,
