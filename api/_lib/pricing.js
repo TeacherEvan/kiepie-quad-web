@@ -69,16 +69,30 @@ function parseReference(ref) {
  * when a refund or a chargeback is filed, and only `success` means "deliver
  * value", so the strict status check also rejects refunded/disputed receipts.
  */
-function assertPayMatches(product, currency, tx) {
+function assertPayMatches(product, currency, tx, expectedRef) {
 	if (!tx || typeof tx !== 'object') return false;
 	const defs = PRODUCTS[product];
 	if (!defs || !isCurrency(currency)) return false;
-	return (
+	if (!(
 		typeof tx.status === 'string' &&
 		tx.status === 'success' &&
 		tx.amount === defs.prices[currency] &&
 		tx.currency === currency
-	);
+	)) {
+		return false;
+	}
+	if (typeof expectedRef === 'string' && expectedRef.length > 0) {
+		if (typeof tx.reference !== 'string' || tx.reference.trim() !== expectedRef) return false;
+	}
+	if (tx.metadata && typeof tx.metadata === 'object') {
+		if (typeof tx.metadata.product === 'string' && tx.metadata.product !== '' && tx.metadata.product !== product) {
+			return false;
+		}
+		if (typeof tx.metadata.app === 'string' && tx.metadata.app !== '' && tx.metadata.app !== 'kiepie-quad') {
+			return false;
+		}
+	}
+	return true;
 }
 
 // Exact production hostnames. Never derive callback_url from forwarded headers:

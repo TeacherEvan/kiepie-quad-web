@@ -117,27 +117,42 @@ function render() {
 
 function fail(msg) { $('err').textContent = msg; }
 
+var busy = false;
+
 function start() {
-  if (!sel || !cur) return;
+  if (busy || !sel || !cur) return;
   var email = $('email').value.trim();
   if (email) {
     var re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!re.test(email)) { fail('That email does not look right (or leave it blank).'); return; }
   }
+  busy = true;
   $('go').disabled = true; fail('');
+  var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 20000) : null;
   fetch('/api/paystack/initialize', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ product: sel, currency: cur, email: email })
-  }).then(function (r) { return r.json(); }).then(function (j) {
-    if (j && j.ok && typeof j.authorization_url === 'string' &&
+    body: JSON.stringify({ product: sel, currency: cur, email: email }),
+    signal: ctrl ? ctrl.signal : undefined
+  }).then(function (r) {
+    return r.json().catch(function () { return null; }).then(function (j) {
+      return { ok: r.ok !== false, j: j };
+    });
+  }).then(function (res) {
+    if (timer) clearTimeout(timer);
+    var j = res.j;
+    if (res.ok && j && j.ok && typeof j.authorization_url === 'string' &&
         j.authorization_url.lastIndexOf('https://checkout.paystack.com/', 0) === 0) {
       window.location.assign(j.authorization_url);
     } else {
+      busy = false;
       fail((j && typeof j.error === 'string' && j.error) ? j.error : 'Checkout is not available right now — please try again soon.');
       $('go').disabled = false;
     }
   }).catch(function () {
+    if (timer) clearTimeout(timer);
+    busy = false;
     fail('Network hiccup — check your connection and retry.');
     $('go').disabled = false;
   });
@@ -148,7 +163,13 @@ $('go').addEventListener('click', start);
 var params = new URLSearchParams(window.location.search);
 var qp = params.get('p'), qc = (params.get('cur') || 'ZAR').toUpperCase();
 
-fetch('/api/paystack/config').then(function (r) { return r.json(); }).then(function (j) {
+var cfgCtrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+var cfgTimer = cfgCtrl ? setTimeout(function () { cfgCtrl.abort(); }, 15000) : null;
+fetch('/api/paystack/config', { signal: cfgCtrl ? cfgCtrl.signal : undefined }).then(function (r) {
+  if (r.ok === false) throw new Error('http_' + r.status);
+  return r.json();
+}).then(function (j) {
+  if (cfgTimer) clearTimeout(cfgTimer);
   if (!j || !j.ok) throw new Error('bad');
   cfg = j;
   if (!cfg.enabled) {
@@ -177,6 +198,7 @@ fetch('/api/paystack/config').then(function (r) { return r.json(); }).then(funct
     $('donnote').textContent = 'Prefer to just chip in? ' + (cfg.note || '');
   }
 }).catch(function () {
+  if (cfgTimer) clearTimeout(cfgTimer);
   $('note').textContent = 'Could not reach the checkout service. Please try again in a moment.';
 });
 })();

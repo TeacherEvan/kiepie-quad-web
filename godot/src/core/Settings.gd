@@ -439,13 +439,18 @@ func get_value(section: String, key: String, fallback: Variant = null) -> Varian
 func set_value(section: String, key: String, value: Variant) -> void:
 	if not data.has(section):
 		data[section] = {}
+	var stored: Variant = value
+	if value is Dictionary:
+		stored = (value as Dictionary).duplicate(true)
+	elif value is Array:
+		stored = (value as Array).duplicate(true)
 	var old: Variant = (data[section] as Dictionary).get(key, null)
-	if old == value:
+	if old == stored:
 		return
-	data[section][key] = value
+	data[section][key] = stored
 	_save()
-	_apply(section, key, value)
-	changed.emit(section, key, value)
+	_apply(section, key, stored)
+	changed.emit(section, key, stored)
 
 
 func apply_quality(preset: String) -> void:

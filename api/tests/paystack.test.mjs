@@ -719,3 +719,552 @@ test('pay/restore.html: reports a blocked localStorage write instead of claiming
 	assert.ok(!byId.back || byId.back.hidden === true, 'BACK TO THE GAME link must stay hidden');
 	assert.equal(byId.go.disabled, false);
 });
+
+test('P1-2/P1-3/P1-5: origin allowlist, prod rate-limit guard, tx reference/metadata binding, redirect host check, and webhook hardening', async () => {
+	const saved = {
+		PAYSTACK_SECRET_KEY: process.env.PAYSTACK_SECRET_KEY,
+		PAYWALL_ENABLED: process.env.PAYWALL_ENABLED,
+		KIEPIE_RATE_DISABLE: process.env.KIEPIE_RATE_DISABLE,
+		VERCEL_ENV: process.env.VERCEL_ENV,
+		KIEPIE_SITE_ORIGIN: process.env.KIEPIE_SITE_ORIGIN,
+	};
+	const prevFetch = globalThis.fetch;
+	process.env.PAYSTACK_SECRET_KEY = 'test-secret-key-12345';
+	delete process.env.PAYWALL_ENABLED;
+	process.env.KIEPIE_SITE_ORIGIN = 'https://kiepie-quad-web.vercel.app';
+	try {
+		// 1. Disallowed Origin rejected with 403 and no ACAO header across initialize, verify, restore
+		for (const handler of [initialize, verify, restore]) {
+			const res = mockRes();
+			await handler({
+				method: 'POST',
+				headers: { host: 'kiepie-quad-web.vercel.app', origin: 'https://evil.example' },
+				body: {},
+			}, res);
+			assert.equal(res.statusCode, 403);
+			assert.equal(res.headers['Access-Control-Allow-Origin'], undefined);
+		}
+		// Allowlisted Origin reflected with Vary: Origin
+		const preflight = mockRes();
+		await verify({
+			method: 'OPTIONS',
+			headers: { host: 'kiepie-quad-web.vercel.app', origin: 'https://kiepie-quad-web.vercel.app' },
+		}, preflight);
+		assert.equal(preflight.statusCode, 204);
+		assert.equal(preflight.headers['Access-Control-Allow-Origin'], 'https://kiepie-quad-web.vercel.app');
+		assert.equal(preflight.headers.Vary, 'Origin');
+
+		// 2. KIEPIE_RATE_DISABLE=1 is ignored when VERCEL_ENV=production
+		process.env.VERCEL_ENV = 'production';
+		process.env.KIEPIE_RATE_DISABLE = '1';
+		http._buckets.clear();
+		for (let i = 0; i < 10; i += 1) {
+			assert.equal(http.rateLimit('198.51.100.42', 'prod_test', 10, 60000), true);
+		}
+		assert.equal(http.rateLimit('198.51.100.42', 'prod_test', 10, 60000), false);
+		delete process.env.VERCEL_ENV;
+		process.env.KIEPIE_RATE_DISABLE = '1';
+
+		// 3. assertPayMatches binds tx.reference and tx.metadata.product/app
+		const ref = 'kp-lea-ZAR-' + '1'.repeat(32);
+		assert.equal(pricing.assertPayMatches('lea', 'ZAR', {
+			status: 'success', amount: 2000, currency: 'ZAR', reference: ref,
+		}, ref), true);
+		assert.equal(pricing.assertPayMatches('lea', 'ZAR', {
+			status: 'success', amount: 2000, currency: 'ZAR', reference: 'kp-lea-ZAR-' + '2'.repeat(32),
+		}, ref), false);
+		assert.equal(pricing.assertPayMatches('lea', 'ZAR', {
+			status: 'success', amount: 2000, currency: 'ZAR', reference: ref, metadata: { product: 'bigben' },
+		}, ref), false);
+		assert.equal(pricing.assertPayMatches('lea', 'ZAR', {
+			status: 'success', amount: 2000, currency: 'ZAR', reference: ref, metadata: { app: 'shapekeeper' },
+		}, ref), false);
+
+		// verify.js trims whitespace on reference
+		globalThis.fetch = async () => ({
+			status: 200,
+			json: async () => ({
+				status: true,
+				data: { status: 'success', amount: 2000, currency: 'ZAR', reference: ref },
+			}),
+		});
+		const trimRes = mockRes();
+		await verify({ method: 'POST', headers: {}, body: { reference: `  ${ref}  ` } }, trimRes);
+		assert.equal(trimRes.statusCode, 200);
+		assert.equal(JSON.parse(trimRes.body).valid, true);
+
+		// 4. initialize rejects non-checkout.paystack.com authorization_url with 502
+		globalThis.fetch = async () => ({
+			status: 200,
+			json: async () => ({
+				status: true,
+				data: { authorization_url: 'https://evil.example/pay' },
+			}),
+		});
+		const badUrlRes = mockRes();
+		await initialize({
+			method: 'POST',
+			headers: { host: 'kiepie-quad-web.vercel.app' },
+			body: { product: 'lea', currency: 'ZAR' },
+		}, badUrlRes);
+		assert.equal(badUrlRes.statusCode, 502);
+
+		// 5. webhook handles charge.refunded, nested data.transaction.reference, and rejects >64KiB pre-parsed body
+		const chargeRefBody = JSON.stringify({ event: 'charge.refunded', data: { reference: ref } });
+		const chargeRefRes = mockRes();
+		await webhook({
+			method: 'POST',
+			headers: { 'x-paystack-signature': webhook.computeHmac(chargeRefBody) },
+			body: chargeRefBody,
+		}, chargeRefRes);
+		assert.equal(chargeRefRes.statusCode, 200);
+		assert.equal(JSON.parse(chargeRefRes.body).action, 'logged');
+
+		const disputeNestedBody = JSON.stringify({
+			event: 'charge.dispute.create',
+			data: { transaction: { reference: ref } },
+		});
+		const disputeRes = mockRes();
+		await webhook({
+			method: 'POST',
+			headers: { 'x-paystack-signature': webhook.computeHmac(disputeNestedBody) },
+			body: disputeNestedBody,
+		}, disputeRes);
+		assert.equal(disputeRes.statusCode, 200);
+		assert.equal(JSON.parse(disputeRes.body).action, 'logged');
+		assert.equal(JSON.parse(disputeRes.body).reference, ref);
+
+		const bigStringRes = mockRes();
+		await webhook({
+			method: 'POST',
+			headers: {},
+			body: 'a'.repeat(70000),
+		}, bigStringRes);
+		assert.equal(bigStringRes.statusCode, 413);
+	} finally {
+		globalThis.fetch = prevFetch;
+		for (const [k, v] of Object.entries(saved)) restoreEnv(k, v);
+	}
+});
+
+test('P2-1/P2-2/P2-3: pay/callback.html handles 502 and blocked localStorage; pay/start.html handles non-OK config', async () => {
+	const cbHtml = fs.readFileSync(fileURLToPath(new URL('../../pay/callback.html', import.meta.url)), 'utf8');
+	const cbScript = cbHtml.match(/<script>([\s\S]*?)<\/script>/)[1];
+	const ref = 'kp-lea-ZAR-' + 'f'.repeat(32);
+
+	function runCb(fetchImpl, storageImpl) {
+		const byId = {};
+		const getEl = (id) => byId[id] || (byId[id] = { id, hidden: id === 'act' || id === 'retry' || id === 'note' || id === 'restore', textContent: '' });
+		const ctx = vm.createContext({
+			window: { location: { search: '?reference=' + ref } },
+			localStorage: storageImpl,
+			sessionStorage: { setItem() {} },
+			history: { replaceState() {} },
+			document: { getElementById: getEl },
+			fetch: fetchImpl,
+			URLSearchParams,
+			AbortController,
+			setTimeout,
+			clearTimeout,
+			console,
+		});
+		vm.runInContext(cbScript, ctx);
+		return byId;
+	}
+
+	assert.match(cbHtml, /<a id="restore" class="big sec" href="\/pay\/restore\.html" hidden>/);
+
+	const outage = runCb(
+		async () => ({ ok: false, status: 502, json: async () => ({ ok: false, error: 'upstream' }) }),
+		{ setItem() {} },
+	);
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.equal(outage.title.textContent, 'CONNECTION PROBLEM');
+	assert.equal(outage.act.hidden, false);
+	assert.equal(outage.retry.hidden, false);
+	assert.ok(!outage.restore || outage.restore.hidden === true);
+	assert.ok(outage.sub.textContent.includes(ref) || outage.help.textContent.includes(ref));
+
+	const blocked = runCb(
+		async () => ({ ok: true, status: 200, json: async () => ({ ok: true, valid: true, product: 'lea', vehicle: 'LeaUnicorn' }) }),
+		{ setItem() { throw new Error('QuotaExceededError'); } },
+	);
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.ok(!/is ready/i.test(blocked.sub.textContent), 'must not claim ready when localStorage failed');
+	assert.equal(blocked.restore.hidden, false, 'clickable /pay/restore.html link must be revealed when save is blocked');
+	assert.ok(blocked.sub.textContent.includes(ref) || blocked.help.textContent.includes(ref));
+	assert.match(blocked.sub.textContent + ' ' + blocked.help.textContent, /restore/i);
+
+	const startHtml = fs.readFileSync(startHtmlPath, 'utf8');
+	const startScript = startHtml.match(/<script>([\s\S]*?)<\/script>/)[1];
+	const byId = {};
+	const getEl = (id) => byId[id] || (byId[id] = {
+		id, value: '', textContent: '', hidden: false, disabled: false, children: [],
+		addEventListener() {}, appendChild() {}, setAttribute() {},
+	});
+	const startCtx = vm.createContext({
+		window: { location: { search: '' } },
+		document: { getElementById: getEl, createElement: () => getEl('el') },
+		fetch: async () => ({ ok: false, status: 503, json: async () => ({ ok: false }) }),
+		URLSearchParams,
+		AbortController,
+		setTimeout,
+		clearTimeout,
+		console,
+	});
+	vm.runInContext(startScript, startCtx);
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.match(byId.note.textContent, /could not reach/i);
+});
+
+test('Finding 3: assertPayMatches fails closed when expectedRef is given and tx.reference is missing/invalid', async () => {
+	const prevSecret = process.env.PAYSTACK_SECRET_KEY;
+	const prevRate = process.env.KIEPIE_RATE_DISABLE;
+	const prevFetch = globalThis.fetch;
+	process.env.PAYSTACK_SECRET_KEY = 'test-secret';
+	process.env.KIEPIE_RATE_DISABLE = '1';
+	const ref = 'kp-lea-ZAR-' + '3'.repeat(32);
+	try {
+		assert.equal(pricing.assertPayMatches('lea', 'ZAR', {
+			status: 'success', amount: 2000, currency: 'ZAR',
+		}, ref), false);
+		assert.equal(pricing.assertPayMatches('lea', 'ZAR', {
+			status: 'success', amount: 2000, currency: 'ZAR', reference: null,
+		}, ref), false);
+		assert.equal(pricing.assertPayMatches('lea', 'ZAR', {
+			status: 'success', amount: 2000, currency: 'ZAR', reference: '',
+		}, ref), false);
+		assert.equal(pricing.assertPayMatches('lea', 'ZAR', {
+			status: 'success', amount: 2000, currency: 'ZAR', reference: 123,
+		}, ref), false);
+
+		globalThis.fetch = async () => ({
+			status: 200,
+			json: async () => ({
+				status: true,
+				data: { status: 'success', amount: 2000, currency: 'ZAR' },
+			}),
+		});
+		const res = mockRes();
+		await verify({ method: 'POST', headers: {}, body: { reference: ref } }, res);
+		assert.equal(res.statusCode, 200);
+		assert.equal(JSON.parse(res.body).ok, true);
+		assert.equal(JSON.parse(res.body).valid, false);
+	} finally {
+		globalThis.fetch = prevFetch;
+		restoreEnv('PAYSTACK_SECRET_KEY', prevSecret);
+		restoreEnv('KIEPIE_RATE_DISABLE', prevRate);
+	}
+});
+
+test('Finding 4/6: rateLimit preserves __global__ buckets under eviction; global/per-ref 429 caps set Retry-After: 60', async () => {
+	const saved = {
+		PAYSTACK_SECRET_KEY: process.env.PAYSTACK_SECRET_KEY,
+		PAYWALL_ENABLED: process.env.PAYWALL_ENABLED,
+		KIEPIE_RATE_DISABLE: process.env.KIEPIE_RATE_DISABLE,
+		KIEPIE_SITE_ORIGIN: process.env.KIEPIE_SITE_ORIGIN,
+	};
+	const prevFetch = globalThis.fetch;
+	process.env.PAYSTACK_SECRET_KEY = 'test-secret';
+	delete process.env.PAYWALL_ENABLED;
+	delete process.env.KIEPIE_RATE_DISABLE;
+	process.env.KIEPIE_SITE_ORIGIN = 'https://kiepie-quad-web.vercel.app';
+	try {
+		// 1. __global__ bucket survives >4096-bucket eviction flood
+		http._buckets.clear();
+		for (let i = 0; i < 60; i += 1) {
+			assert.equal(http.rateLimit('__global__', 'init_global', 60, 60000), true);
+		}
+		assert.equal(http.rateLimit('__global__', 'init_global', 60, 60000), false);
+		for (let i = 0; i < 5000; i += 1) {
+			http.rateLimit('203.0.113.evict-' + i, 'init', 10, 60000);
+		}
+		assert.equal(http._buckets.has('__global__:init_global'), true);
+		assert.equal(http.rateLimit('__global__', 'init_global', 60, 60000), false);
+		assert.ok(http._buckets.size <= 4096, 'limiter grew to ' + http._buckets.size + ' buckets');
+
+		// 2. initialize global cap returns 429 + Retry-After: 60 without allocating per-IP bucket
+		http._buckets.clear();
+		globalThis.fetch = async () => ({
+			status: 200,
+			json: async () => ({
+				status: true,
+				data: { authorization_url: 'https://checkout.paystack.com/ok' },
+			}),
+		});
+		for (let i = 1; i <= 60; i += 1) {
+			const res = mockRes();
+			await initialize({
+				method: 'POST',
+				headers: { host: 'kiepie-quad-web.vercel.app', 'x-real-ip': '203.0.113.' + i },
+				body: { product: 'lea', currency: 'ZAR' },
+			}, res);
+			assert.equal(res.statusCode, 200, 'init #' + i + ' must succeed');
+		}
+		const initOver = mockRes();
+		await initialize({
+			method: 'POST',
+			headers: { host: 'kiepie-quad-web.vercel.app', 'x-real-ip': '203.0.113.61' },
+			body: { product: 'lea', currency: 'ZAR' },
+		}, initOver);
+		assert.equal(initOver.statusCode, 429);
+		assert.equal(initOver.headers['Retry-After'], '60');
+		assert.equal(http._buckets.has('203.0.113.61:init'), false);
+
+		// 3. verify per-ref cap (15 -> 16th 429 + Retry-After: 60)
+		http._buckets.clear();
+		const vref = 'kp-lea-ZAR-' + '4'.repeat(32);
+		globalThis.fetch = async () => ({
+			status: 200,
+			json: async () => ({
+				status: true,
+				data: { status: 'success', amount: 2000, currency: 'ZAR', reference: vref },
+			}),
+		});
+		for (let i = 1; i <= 15; i += 1) {
+			const res = mockRes();
+			await verify({
+				method: 'POST',
+				headers: { 'x-real-ip': '198.51.100.' + i },
+				body: { reference: vref },
+			}, res);
+			assert.equal(res.statusCode, 200, 'verify #' + i + ' must succeed');
+		}
+		const verifyOver = mockRes();
+		await verify({
+			method: 'POST',
+			headers: { 'x-real-ip': '198.51.100.99' },
+			body: { reference: vref },
+		}, verifyOver);
+		assert.equal(verifyOver.statusCode, 429);
+		assert.equal(verifyOver.headers['Retry-After'], '60');
+
+		// 4. restore per-ref cap (15 -> 16th 429 + Retry-After: 60)
+		http._buckets.clear();
+		const rref = 'kp-evan-ZAR-' + '5'.repeat(32);
+		globalThis.fetch = async () => ({
+			status: 200,
+			json: async () => ({
+				status: true,
+				data: { status: 'success', amount: 20000, currency: 'ZAR', reference: rref },
+			}),
+		});
+		for (let i = 1; i <= 15; i += 1) {
+			const res = mockRes();
+			await restore({
+				method: 'POST',
+				headers: { 'x-real-ip': '192.0.2.' + i },
+				body: { reference: rref },
+			}, res);
+			assert.equal(res.statusCode, 200, 'restore per-ref #' + i + ' must succeed');
+		}
+		const restoreRefOver = mockRes();
+		await restore({
+			method: 'POST',
+			headers: { 'x-real-ip': '192.0.2.99' },
+			body: { reference: rref },
+		}, restoreRefOver);
+		assert.equal(restoreRefOver.statusCode, 429);
+		assert.equal(restoreRefOver.headers['Retry-After'], '60');
+
+		// 5. restore global cap (100 -> 101st 429 + Retry-After: 60, no restore_ref bucket allocated)
+		http._buckets.clear();
+		globalThis.fetch = async (_url) => {
+			const m = String(_url).match(/(kp-evan-ZAR-[0-9a-f]{32})$/);
+			return {
+				status: 200,
+				json: async () => ({
+					status: true,
+					data: { status: 'success', amount: 20000, currency: 'ZAR', reference: m ? m[1] : '' },
+				}),
+			};
+		};
+		for (let i = 0; i < 100; i += 1) {
+			const gRef = 'kp-evan-ZAR-' + i.toString(16).padStart(32, '0');
+			const res = mockRes();
+			await restore({
+				method: 'POST',
+				headers: { 'x-real-ip': '10.0.0.' + i },
+				body: { reference: gRef },
+			}, res);
+			assert.equal(res.statusCode, 200, 'restore global #' + i + ' must succeed');
+		}
+		const overRef = 'kp-evan-ZAR-' + (100).toString(16).padStart(32, '0');
+		const restoreGlobalOver = mockRes();
+		await restore({
+			method: 'POST',
+			headers: { 'x-real-ip': '10.0.0.200' },
+			body: { reference: overRef },
+		}, restoreGlobalOver);
+		assert.equal(restoreGlobalOver.statusCode, 429);
+		assert.equal(restoreGlobalOver.headers['Retry-After'], '60');
+		assert.equal(http._buckets.has(overRef + ':restore_ref'), false);
+	} finally {
+		http._buckets.clear();
+		globalThis.fetch = prevFetch;
+		for (const [k, v] of Object.entries(saved)) restoreEnv(k, v);
+	}
+});
+
+test('Finding 5: initialize rejects non-default port and embedded credentials on checkout.paystack.com', async () => {
+	const saved = {
+		PAYSTACK_SECRET_KEY: process.env.PAYSTACK_SECRET_KEY,
+		PAYWALL_ENABLED: process.env.PAYWALL_ENABLED,
+		KIEPIE_RATE_DISABLE: process.env.KIEPIE_RATE_DISABLE,
+		KIEPIE_SITE_ORIGIN: process.env.KIEPIE_SITE_ORIGIN,
+	};
+	const prevFetch = globalThis.fetch;
+	process.env.PAYSTACK_SECRET_KEY = 'test-secret';
+	delete process.env.PAYWALL_ENABLED;
+	process.env.KIEPIE_RATE_DISABLE = '1';
+	process.env.KIEPIE_SITE_ORIGIN = 'https://kiepie-quad-web.vercel.app';
+	try {
+		for (const badUrl of [
+			'https://checkout.paystack.com:8443/pay',
+			'https://user:pass@checkout.paystack.com/pay',
+		]) {
+			globalThis.fetch = async () => ({
+				status: 200,
+				json: async () => ({ status: true, data: { authorization_url: badUrl } }),
+			});
+			const res = mockRes();
+			await initialize({
+				method: 'POST',
+				headers: { host: 'kiepie-quad-web.vercel.app' },
+				body: { product: 'lea', currency: 'ZAR' },
+			}, res);
+			assert.equal(res.statusCode, 502, 'must reject ' + badUrl);
+		}
+		globalThis.fetch = async () => ({
+			status: 200,
+			json: async () => ({ status: true, data: { authorization_url: 'https://checkout.paystack.com/pay123' } }),
+		});
+		const okRes = mockRes();
+		await initialize({
+			method: 'POST',
+			headers: { host: 'kiepie-quad-web.vercel.app' },
+			body: { product: 'lea', currency: 'ZAR' },
+		}, okRes);
+		assert.equal(okRes.statusCode, 200);
+		assert.equal(JSON.parse(okRes.body).authorization_url, 'https://checkout.paystack.com/pay123');
+	} finally {
+		globalThis.fetch = prevFetch;
+		for (const [k, v] of Object.entries(saved)) restoreEnv(k, v);
+	}
+});
+
+test('Finding 6: webhook logs charge.dispute.resolve with nested data.transaction.reference', async () => {
+	const prevSecret = process.env.PAYSTACK_SECRET_KEY;
+	process.env.PAYSTACK_SECRET_KEY = 'test-secret';
+	try {
+		const ref = 'kp-lea-ZAR-' + '6'.repeat(32);
+		const body = JSON.stringify({
+			event: 'charge.dispute.resolve',
+			data: { transaction: { reference: ref } },
+		});
+		const res = mockRes();
+		await webhook({
+			method: 'POST',
+			headers: { 'x-paystack-signature': webhook.computeHmac(body) },
+			body,
+		}, res);
+		assert.equal(res.statusCode, 200);
+		const j = JSON.parse(res.body);
+		assert.equal(j.ok, true);
+		assert.equal(j.action, 'logged');
+		assert.equal(j.revoked, false);
+		assert.equal(j.reference, ref);
+	} finally {
+		restoreEnv('PAYSTACK_SECRET_KEY', prevSecret);
+	}
+});
+
+test('Finding 2: pay/start.html start() surfaces HTTP 400 error JSON, falls back on unparseable 502, and handles network error', async () => {
+	const html = fs.readFileSync(startHtmlPath, 'utf8');
+	const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+
+	async function runStart(initFetch) {
+		function makeEl(tag) {
+			const el = {
+				tag,
+				children: [],
+				attrs: {},
+				handlers: {},
+				className: '',
+				tabIndex: 0,
+				disabled: false,
+				hidden: false,
+				value: '',
+				href: '',
+				_text: '',
+				setAttribute(k, v) { this.attrs[k] = String(v); },
+				getAttribute(k) { return this.attrs[k]; },
+				addEventListener(type, fn) { (this.handlers[type] || (this.handlers[type] = [])).push(fn); },
+				appendChild(child) { this.children.push(child); return child; },
+				dispatch(type, ev = {}) { for (const fn of this.handlers[type] || []) fn(ev); },
+			};
+			Object.defineProperty(el, 'textContent', {
+				get() { return this._text; },
+				set(v) { this._text = String(v); this.children.length = 0; },
+			});
+			return el;
+		}
+		const ids = ['products', 'currow', 'go', 'email', 'err', 'note', 'don', 'donlinks', 'donnote'];
+		const byId = Object.fromEntries(ids.map((id) => [id, makeEl(id)]));
+		const ctx = vm.createContext({
+			window: { location: { search: '', assign() {} } },
+			document: {
+				getElementById(id) { return byId[id] || (byId[id] = makeEl(id)); },
+				createElement(tag) { return makeEl(tag); },
+			},
+			fetch: async (url) => {
+				if (url === '/api/paystack/config') {
+					return {
+						ok: true,
+						status: 200,
+						json: async () => ({
+							ok: true,
+							enabled: true,
+							note: 'supporter note',
+							currencies: ['ZAR', 'USD'],
+							products: { lea: { label: 'Lea Unicorn', prices: { ZAR: 2000, USD: 100 } } },
+							donations: {},
+						}),
+					};
+				}
+				return initFetch();
+			},
+			URLSearchParams,
+			AbortController,
+			setTimeout,
+			clearTimeout,
+			console,
+		});
+		vm.runInContext(script, ctx);
+		await new Promise((resolve) => setImmediate(resolve));
+		byId.products.children[0].dispatch('click');
+		byId.go.dispatch('click');
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		return byId;
+	}
+
+	const http400 = await runStart(async () => ({
+		ok: false,
+		status: 400,
+		json: async () => ({ ok: false, error: 'Selected currency is not enabled — please pay in ZAR.' }),
+	}));
+	assert.equal(http400.err.textContent, 'Selected currency is not enabled — please pay in ZAR.');
+	assert.equal(http400.go.disabled, false);
+
+	const http502 = await runStart(async () => ({
+		ok: false,
+		status: 502,
+		json: async () => { throw new SyntaxError('Unexpected token <'); },
+	}));
+	assert.match(http502.err.textContent, /Checkout is not available/);
+	assert.equal(http502.go.disabled, false);
+
+	const netErr = await runStart(async () => { throw new Error('offline'); });
+	assert.match(netErr.err.textContent, /Network hiccup/);
+	assert.equal(netErr.go.disabled, false);
+});

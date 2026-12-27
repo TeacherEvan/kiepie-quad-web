@@ -1,12 +1,14 @@
 'use strict';
 
 const { isProduct, isCurrency, mintReference, siteOrigin } = require('../_lib/pricing.js');
-const { badRequest, clientIp, logLine, rateLimit, readJsonBody, sendJson, hasUsableSecret } = require('../_lib/http.js');
+const { badRequest, checkOrigin, clientIp, logLine, rateLimit, readJsonBody, sendJson, sendTooManyRequests, hasUsableSecret } = require('../_lib/http.js');
 const SECRET = () => (hasUsableSecret(process.env.PAYSTACK_SECRET_KEY) ? process.env.PAYSTACK_SECRET_KEY.trim() : '');
 
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,20}$/;
 
 module.exports = async (req, res) => {
+	const cors = checkOrigin(req, res, 'POST, OPTIONS');
+	if (!cors.allowed || cors.preflight) return;
 	if (req.method !== 'POST') {
 		res.statusCode = 405;
 		res.setHeader('Allow', 'POST');
@@ -20,12 +22,14 @@ module.exports = async (req, res) => {
 		return;
 	}
 	if (!SECRET()) {
-		res.statusCode = 503;
 		sendJson(res, 503, { ok: false, error: 'Checkout unavailable' });
 		return;
 	}
-	if (!rateLimit(clientIp(req), 'init', 10, 60_000)) {
-		sendJson(res, 429, { ok: false, error: 'Too many initiation attempts — try again in a minute.' });
+	if (
+		!rateLimit('__global__', 'init_global', 60, 60_000) ||
+		!rateLimit(clientIp(req), 'init', 10, 60_000)
+	) {
+		sendTooManyRequests(res, 'Too many initiation attempts — try again in a minute.');
 		return;
 	}
 
@@ -91,6 +95,19 @@ module.exports = async (req, res) => {
 		return;
 	}
 
+	let authUrl;
+	try {
+		const parsedUrl = new URL(paystack.data.authorization_url);
+		if (parsedUrl.origin !== 'https://checkout.paystack.com' || parsedUrl.username || parsedUrl.password) {
+			throw new Error('unexpected_host');
+		}
+		authUrl = parsedUrl.href;
+	} catch (_e) {
+		logLine('init_bad_redirect_url', { product, currency });
+		sendJson(res, 502, { ok: false, error: 'Checkout is temporarily unavailable' });
+		return;
+	}
+
 	logLine('initialized', { product, currency, reference });
-	sendJson(res, 200, { ok: true, authorization_url: paystack.data.authorization_url });
+	sendJson(res, 200, { ok: true, authorization_url: authUrl });
 };

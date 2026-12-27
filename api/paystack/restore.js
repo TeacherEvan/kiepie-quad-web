@@ -7,11 +7,13 @@
 // the exact payment (status + price + currency) and re-grant the local unlock.
 
 const { assertPayMatches, parseReference, PRODUCTS } = require('../_lib/pricing.js');
-const { badRequest, clientIp, logLine, rateLimit, readJsonBody, sendJson, hasUsableSecret } = require('../_lib/http.js');
+const { badRequest, checkOrigin, clientIp, logLine, rateLimit, readJsonBody, sendJson, sendTooManyRequests, hasUsableSecret } = require('../_lib/http.js');
 
 const SECRET = () => (hasUsableSecret(process.env.PAYSTACK_SECRET_KEY) ? process.env.PAYSTACK_SECRET_KEY.trim() : '');
 
 module.exports = async (req, res) => {
+	const cors = checkOrigin(req, res, 'POST, OPTIONS');
+	if (!cors.allowed || cors.preflight) return;
 	if (req.method !== 'POST') {
 		res.statusCode = 405;
 		res.setHeader('Allow', 'POST');
@@ -23,7 +25,7 @@ module.exports = async (req, res) => {
 		return;
 	}
 	if (!rateLimit(clientIp(req), 'restore', 20, 60_000)) {
-		sendJson(res, 429, { ok: false, error: 'Slow down and try again shortly.' });
+		sendTooManyRequests(res, 'Slow down and try again shortly.');
 		return;
 	}
 
@@ -39,6 +41,13 @@ module.exports = async (req, res) => {
 	const order = parseReference(reference);
 	if (!order) {
 		sendJson(res, 200, { ok: true, valid: false });
+		return;
+	}
+	if (
+		!rateLimit('__global__', 'restore_global', 100, 60_000) ||
+		!rateLimit(reference, 'restore_ref', 15, 60_000)
+	) {
+		sendTooManyRequests(res, 'Slow down and try again shortly.');
 		return;
 	}
 
@@ -67,7 +76,7 @@ module.exports = async (req, res) => {
 		return;
 	}
 
-	const valid = assertPayMatches(order.product, order.currency, tx);
+	const valid = assertPayMatches(order.product, order.currency, tx, reference);
 	logLine('restored', { product: order.product, currency: order.currency, valid });
 	if (!valid) {
 		sendJson(res, 200, { ok: true, valid: false });
