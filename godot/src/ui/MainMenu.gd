@@ -692,7 +692,7 @@ func _pay_merge_ref(pid: String, ref: String) -> bool:
 
 
 func _pay_save_state() -> bool:
-	Settings.set_value("purchases", "refs", _pay_refs)
+	Settings.set_value("purchases", "refs", _pay_refs.duplicate(true))
 	var mirror_ok := _pay_write_js_refs()
 	return Settings.last_save_ok or mirror_ok
 
@@ -900,7 +900,7 @@ func _pay_handle_result(res: String) -> void:
 				_pay_refs.erase(rpid)
 				removed.append(rpid)
 		if not removed.is_empty():
-			Settings.set_value("purchases", "refs", _pay_refs)
+			Settings.set_value("purchases", "refs", _pay_refs.duplicate(true))
 			if OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):
 				JavaScriptBridge.eval("window.__kiepieRemovePurchases && window.__kiepieRemovePurchases(" + JSON.stringify(removed) + ");", true)
 	var pend: Variant = d.get("pending", null)

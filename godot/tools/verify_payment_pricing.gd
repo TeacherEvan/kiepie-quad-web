@@ -325,7 +325,79 @@ func _run() -> void:
 				"P1-1: revoked evan restores [LOCKED] badge")
 		_check(str(settings.call("get_value", "gameplay", "vehicle", "")) == "auto",
 				"P1-1: revoked selected EvanSkeleton snaps back to auto")
+		settings.call("reload")
+		var refs_r_disk: Variant = settings.call("get_value", "purchases", "refs", {})
+		_check(refs_r_disk is Dictionary and not (refs_r_disk as Dictionary).has("evan"),
+				"P1-1: revoked evan stays removed after Settings.reload()")
 		mm_r.queue_free()
+		await process_frame
+
+		# 7. Finding 1: Dictionary aliasing must never skip saving revocations or later unlocks.
+		settings.call("reset_defaults")
+		settings.call("set_value", "purchases", "refs", {})
+		settings.call("set_value", "purchases", "legacy_rides", false)
+		settings.call("set_value", "gameplay", "vehicle", "auto")
+		var mm_a := mm_ps.instantiate() as Control
+		root.add_child(mm_a)
+		await process_frame
+		mm_a.call("_pay_merge_ref", "evan", "kp-evan-ZAR-00000000000000000000000000000008")
+		mm_a.call("_pay_save_state")
+		mm_a.call("_pay_handle_result", cfg_revoked)
+		await process_frame
+		settings.call("reload")
+		var refs_alias_disk: Variant = settings.call("get_value", "purchases", "refs", {})
+		_check(refs_alias_disk is Dictionary and not (refs_alias_disk as Dictionary).has("evan"),
+				"Finding 1: mirror-loaded revoked ref stays removed after Settings.reload()")
+		mm_a.queue_free()
+		await process_frame
+
+		# Subsequent unlock on the same instance after a mirror-seeded save must also persist.
+		settings.call("reset_defaults")
+		settings.call("set_value", "purchases", "refs", {})
+		settings.call("set_value", "purchases", "legacy_rides", false)
+		settings.call("set_value", "gameplay", "vehicle", "auto")
+		var mm_a2 := mm_ps.instantiate() as Control
+		root.add_child(mm_a2)
+		await process_frame
+		var unlock_evan := JSON.stringify({
+			"ok": true,
+			"cfg": {
+				"ok": true,
+				"enabled": true,
+				"products": {
+					"lea": {"label": "LEA UNICORN"},
+					"bigben": {"label": "BIG-BEN F1"},
+					"evan": {"label": "EVAN THE SKELETON"}
+				},
+				"donations": {}
+			},
+			"pending": {"product": "evan", "reference": "kp-evan-ZAR-00000000000000000000000000000007"},
+			"pending_status": "valid"
+		})
+		var unlock_lea := JSON.stringify({
+			"ok": true,
+			"cfg": {
+				"ok": true,
+				"enabled": true,
+				"products": {
+					"lea": {"label": "LEA UNICORN"},
+					"bigben": {"label": "BIG-BEN F1"},
+					"evan": {"label": "EVAN THE SKELETON"}
+				},
+				"donations": {}
+			},
+			"pending": {"product": "lea", "reference": "kp-lea-ZAR-00000000000000000000000000000007"},
+			"pending_status": "valid"
+		})
+		mm_a2.call("_pay_handle_result", unlock_evan)
+		await process_frame
+		mm_a2.call("_pay_handle_result", unlock_lea)
+		await process_frame
+		settings.call("reload")
+		var refs_two_disk: Variant = settings.call("get_value", "purchases", "refs", {})
+		_check(refs_two_disk is Dictionary and (refs_two_disk as Dictionary).has("evan") and (refs_two_disk as Dictionary).has("lea"),
+				"Finding 1: second unlock after first persists both evan and lea after Settings.reload()")
+		mm_a2.queue_free()
 		await process_frame
 
 	guard.call("restore", root, cfg_snap)

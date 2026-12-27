@@ -166,7 +166,7 @@ func _initialize() -> void:
 			"ok": true,
 			"enabled": true,
 			"products": {"lea": {"label": "LEA UNICORN"}, "bigben": {"label": "BIG-BEN F1"}},
-			"donations": {"paypal": "", "wise": ""}
+			"donations": {"kofi": "", "wise": ""}
 		},
 		"pending": null,
 		"pending_status": "none"
