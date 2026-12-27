@@ -115,7 +115,7 @@ func _run() -> void:
 				"bigben": {"label": "BIG-BEN F1"},
 				"evan": {"label": "EVAN THE SKELETON"}
 			},
-			"donations": {"paypal": "", "wise": ""}
+			"donations": {"kofi": "", "wise": ""}
 		},
 		"pending": null,
 		"pending_status": "none"
@@ -240,6 +240,92 @@ func _run() -> void:
 		_check(vs_l != null and vs_l.get_item_text(4) == "EVAN THE SKELETON",
 				"Legacy EvanSkeleton clears [LOCKED] badge in VehicleSelect")
 		mm_l.queue_free()
+		await process_frame
+
+		# 4. P1-4: Ko-fi donation URL reveals BtnDonate (replaces retired paypal key).
+		settings.call("reset_defaults")
+		settings.call("set_value", "purchases", "refs", {})
+		settings.call("set_value", "purchases", "legacy_rides", false)
+		settings.call("set_value", "gameplay", "vehicle", "auto")
+		var mm_k := mm_ps.instantiate() as Control
+		root.add_child(mm_k)
+		await process_frame
+		var cfg_kofi := JSON.stringify({
+			"ok": true,
+			"cfg": {
+				"ok": true,
+				"enabled": true,
+				"products": {"lea": {"label": "LEA UNICORN"}},
+				"donations": {"kofi": "https://ko-fi.com/example", "wise": ""}
+			},
+			"pending": null,
+			"pending_status": "none"
+		})
+		mm_k.call("_pay_handle_result", cfg_kofi)
+		await process_frame
+		var btn_don_k := mm_k.get_node_or_null("WindowLayer/WindowScroll/WindowPad/WindowStack/MenuWindow/VBox/BtnDonate") as Button
+		_check(btn_don_k != null and btn_don_k.visible,
+				"P1-4: Ko-fi URL alone reveals BtnDonate")
+		mm_k.queue_free()
+		await process_frame
+
+		# 5. P1-1: Invalid ref and fresh-v3 grandfathered claim must NOT unlock rides.
+		settings.call("reset_defaults")
+		settings.call("set_value", "purchases", "refs", {"lea": "not-a-real-ref", "bigben": "grandfathered"})
+		settings.call("set_value", "purchases", "legacy_rides", false)
+		settings.call("set_value", "gameplay", "vehicle", "auto")
+		var mm_f := mm_ps.instantiate() as Control
+		root.add_child(mm_f)
+		await process_frame
+		mm_f.call("_pay_handle_result", cfg_all)
+		await process_frame
+		var dbg_f: Dictionary = mm_f.call("_pay_debug_state")
+		var unl_f: Dictionary = dbg_f.get("unlocked", {}) as Dictionary
+		_check(not unl_f.has("lea"),
+				"P1-1: forged/invalid ref does not unlock LeaUnicorn")
+		_check(not unl_f.has("bigben"),
+				"P1-1: fresh v3 grandfathered claim does not unlock BigBen")
+		mm_f.queue_free()
+		await process_frame
+
+		# 6. P1-1: Server-confirmed revocation removes entitlement, restores [LOCKED], snaps vehicle to auto.
+		settings.call("reset_defaults")
+		settings.call("set_value", "purchases", "refs", {"evan": "kp-evan-ZAR-00000000000000000000000000000009"})
+		settings.call("set_value", "purchases", "legacy_rides", false)
+		settings.call("set_value", "gameplay", "vehicle", "EvanSkeleton")
+		var mm_r := mm_ps.instantiate() as Control
+		root.add_child(mm_r)
+		await process_frame
+		var cfg_revoked := JSON.stringify({
+			"ok": true,
+			"cfg": {
+				"ok": true,
+				"enabled": true,
+				"products": {
+					"lea": {"label": "LEA UNICORN"},
+					"bigben": {"label": "BIG-BEN F1"},
+					"evan": {"label": "EVAN THE SKELETON"}
+				},
+				"donations": {"kofi": "", "wise": ""}
+			},
+			"pending": null,
+			"pending_status": "none",
+			"revoked": ["evan"]
+		})
+		mm_r.call("_pay_handle_result", cfg_revoked)
+		await process_frame
+		var dbg_r: Dictionary = mm_r.call("_pay_debug_state")
+		var refs_r: Variant = settings.call("get_value", "purchases", "refs", {})
+		var vs_r := mm_r.get_node_or_null("SafeMargin/Scroll/ScrollBox/Card/VBox/VehicleRow/VehicleSelect") as OptionButton
+		_check(not (dbg_r.get("unlocked", {}) as Dictionary).has("evan"),
+				"P1-1: revoked array removes evan from _unlocked")
+		_check(refs_r is Dictionary and not (refs_r as Dictionary).has("evan"),
+				"P1-1: revoked array removes evan from Settings purchases/refs")
+		_check(vs_r != null and vs_r.get_item_text(4).ends_with("[LOCKED]"),
+				"P1-1: revoked evan restores [LOCKED] badge")
+		_check(str(settings.call("get_value", "gameplay", "vehicle", "")) == "auto",
+				"P1-1: revoked selected EvanSkeleton snaps back to auto")
+		mm_r.queue_free()
 		await process_frame
 
 	guard.call("restore", root, cfg_snap)

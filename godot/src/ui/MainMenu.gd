@@ -670,8 +670,19 @@ func _pay_load_state() -> void:
 		_pay_save_state()
 
 
+func _pay_is_valid_ref(pid: String, ref: String) -> bool:
+	if not PRODUCT_BY_VEHICLE.values().has(pid):
+		return false
+	if ref == "grandfathered":
+		return Settings.legacy_rides_entitled()
+	var re := RegEx.new()
+	if re.compile("^kp-" + pid + "-(ZAR|USD)-[0-9a-f]{32}$") != OK:
+		return false
+	return re.search(ref) != null
+
+
 func _pay_merge_ref(pid: String, ref: String) -> bool:
-	if pid == "" or ref == "":
+	if not _pay_is_valid_ref(pid, ref):
 		return false
 	_unlocked[pid] = true
 	if _pay_refs.has(pid) and str(_pay_refs[pid]) != "":
@@ -750,12 +761,24 @@ func _pay_install_js() -> void:
       return true;
     } catch (_) { return false; }
   };
+  window.__kiepieRemovePurchases = (pids) => {
+    try {
+      if (!Array.isArray(pids) || !pids.length) return false;
+      const raw = window.localStorage.getItem(window.__kiepiePurchasesKey);
+      const parsed = raw ? JSON.parse(raw) : {};
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return false;
+      for (const pid of pids) {
+        if (typeof pid === "string" && pid.length > 0) delete parsed[pid];
+      }
+      window.localStorage.setItem(window.__kiepiePurchasesKey, JSON.stringify(parsed));
+      return true;
+    } catch (_) { return false; }
+  };
   window.__kiepiePayStart = () => {
     window.__kiepiePayResult = "";
     const refs = (window.__kiepieSessionRefs && typeof window.__kiepieSessionRefs === "object")
       ? window.__kiepieSessionRefs
       : {};
-    void refs;
     let pending = null;
     try { pending = window.localStorage.getItem("kiepie_pending_payment"); } catch (_) {}
     const pv = pending
@@ -775,19 +798,35 @@ func _pay_install_js() -> void:
           return { status: "transient", pending: null };
         }).catch(() => ({ status: "transient", pending: null }))
       : Promise.resolve({ status: "none", pending: null });
+    const revalEntries = Object.entries(refs).filter(([pid, ref]) =>
+      typeof pid === "string" && pid.length > 0 && typeof ref === "string" && ref.length > 0 && ref !== "grandfathered"
+    );
+    const rv = Promise.all(revalEntries.map(([pid, ref]) =>
+      fetch("/api/paystack/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reference: ref })
+      }).then(async (r) => {
+        if (!r.ok) return null;
+        const chk = await r.json();
+        return (chk && chk.ok && chk.valid === false) ? pid : null;
+      }).catch(() => null)
+    )).then((list) => list.filter((x) => typeof x === "string" && x.length > 0));
     Promise.all([
       fetch("/api/paystack/config").then((r) => {
         if (!r.ok) throw new Error("config_http_" + r.status);
         return r.json();
       }),
-      pv
+      pv,
+      rv
     ])
-      .then(([cfg, pvRes]) => {
+      .then(([cfg, pvRes, revoked]) => {
         window.__kiepiePayResult = JSON.stringify({
           ok: true,
           cfg,
           pending: pvRes.pending,
-          pending_status: pvRes.status
+          pending_status: pvRes.status,
+          revoked
         });
       })
       .catch(() => { window.__kiepiePayResult = JSON.stringify({ ok: false }); });
@@ -851,12 +890,25 @@ func _pay_handle_result(res: String) -> void:
 	if cfg is Dictionary:
 		_pay_cfg = cfg
 	_pay_state = PayState.DONE
+	var revoked: Variant = d.get("revoked", [])
+	if revoked is Array and not (revoked as Array).is_empty():
+		var removed: Array[String] = []
+		for rpid_v in (revoked as Array):
+			var rpid := str(rpid_v)
+			if rpid != "":
+				_unlocked.erase(rpid)
+				_pay_refs.erase(rpid)
+				removed.append(rpid)
+		if not removed.is_empty():
+			Settings.set_value("purchases", "refs", _pay_refs)
+			if OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):
+				JavaScriptBridge.eval("window.__kiepieRemovePurchases && window.__kiepieRemovePurchases(" + JSON.stringify(removed) + ");", true)
 	var pend: Variant = d.get("pending", null)
 	var unlocked_pid := ""
 	if pend is Dictionary:
 		var pid := str((pend as Dictionary).get("product", ""))
 		var pref := str((pend as Dictionary).get("reference", ""))
-		if pid != "" and pref != "":
+		if _pay_is_valid_ref(pid, pref):
 			_pay_refs[pid] = pref
 			_unlocked[pid] = true
 			unlocked_pid = pid
@@ -917,7 +969,7 @@ func _pay_update_ui() -> void:
 		_support_header.visible = enabled
 	var don_mr: Variant = _pay_cfg.get("donations", {})
 	var donations: Dictionary = don_mr if don_mr is Dictionary else {}
-	var don_ok := enabled and (str(donations.get("paypal", "")) != "" or str(donations.get("wise", "")) != "")
+	var don_ok := enabled and (str(donations.get("kofi", "")) != "" or str(donations.get("wise", "")) != "")
 	if _btn_donate != null:
 		_btn_donate.visible = don_ok
 	if _vehicle_select != null:
