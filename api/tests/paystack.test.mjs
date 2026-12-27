@@ -846,3 +846,69 @@ test('P1-2/P1-3/P1-5: origin allowlist, prod rate-limit guard, tx reference/meta
 		for (const [k, v] of Object.entries(saved)) restoreEnv(k, v);
 	}
 });
+
+test('P2-1/P2-2/P2-3: pay/callback.html handles 502 and blocked localStorage; pay/start.html handles non-OK config', async () => {
+	const cbHtml = fs.readFileSync(fileURLToPath(new URL('../../pay/callback.html', import.meta.url)), 'utf8');
+	const cbScript = cbHtml.match(/<script>([\s\S]*?)<\/script>/)[1];
+	const ref = 'kp-lea-ZAR-' + 'f'.repeat(32);
+
+	function runCb(fetchImpl, storageImpl) {
+		const byId = {};
+		const getEl = (id) => byId[id] || (byId[id] = { id, hidden: id === 'act' || id === 'retry' || id === 'note', textContent: '' });
+		const ctx = vm.createContext({
+			window: { location: { search: '?reference=' + ref } },
+			localStorage: storageImpl,
+			sessionStorage: { setItem() {} },
+			history: { replaceState() {} },
+			document: { getElementById: getEl },
+			fetch: fetchImpl,
+			URLSearchParams,
+			AbortController,
+			setTimeout,
+			clearTimeout,
+			console,
+		});
+		vm.runInContext(cbScript, ctx);
+		return byId;
+	}
+
+	const outage = runCb(
+		async () => ({ ok: false, status: 502, json: async () => ({ ok: false, error: 'upstream' }) }),
+		{ setItem() {} },
+	);
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.equal(outage.title.textContent, 'CONNECTION PROBLEM');
+	assert.equal(outage.act.hidden, false);
+	assert.equal(outage.retry.hidden, false);
+	assert.ok(outage.sub.textContent.includes(ref) || outage.help.textContent.includes(ref));
+
+	const blocked = runCb(
+		async () => ({ ok: true, status: 200, json: async () => ({ ok: true, valid: true, product: 'lea', vehicle: 'LeaUnicorn' }) }),
+		{ setItem() { throw new Error('QuotaExceededError'); } },
+	);
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.ok(!/is ready/i.test(blocked.sub.textContent), 'must not claim ready when localStorage failed');
+	assert.ok(blocked.sub.textContent.includes(ref) || blocked.help.textContent.includes(ref));
+	assert.match(blocked.sub.textContent + ' ' + blocked.help.textContent, /restore/i);
+
+	const startHtml = fs.readFileSync(startHtmlPath, 'utf8');
+	const startScript = startHtml.match(/<script>([\s\S]*?)<\/script>/)[1];
+	const byId = {};
+	const getEl = (id) => byId[id] || (byId[id] = {
+		id, value: '', textContent: '', hidden: false, disabled: false, children: [],
+		addEventListener() {}, appendChild() {}, setAttribute() {},
+	});
+	const startCtx = vm.createContext({
+		window: { location: { search: '' } },
+		document: { getElementById: getEl, createElement: () => getEl('el') },
+		fetch: async () => ({ ok: false, status: 503, json: async () => ({ ok: false }) }),
+		URLSearchParams,
+		AbortController,
+		setTimeout,
+		clearTimeout,
+		console,
+	});
+	vm.runInContext(startScript, startCtx);
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.match(byId.note.textContent, /could not reach/i);
+});

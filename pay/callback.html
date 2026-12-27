@@ -41,8 +41,8 @@ var $ = function (id) { return document.getElementById(id); };
 // Same minted-reference grammar the server uses (kp-<product>-<currency>-<32hex>).
 var REF = /^kp-(lea|bigben|evan)-(ZAR|USD)-([0-9a-f]{32})$/;
 
-var ref = new URLSearchParams(window.location.search).get('reference') ||
-          new URLSearchParams(window.location.search).get('trxref') || '';
+var params = new URLSearchParams(window.location.search);
+var ref = (params.get('reference') || params.get('trxref') || '').trim();
 
 // Scrub the bearer-ish reference out of the URL/history immediately.
 try { history.replaceState(null, '', '/pay/callback.html'); } catch (_) {}
@@ -55,19 +55,37 @@ if (!REF.test(ref)) {
   return;
 }
 
+var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 20000) : null;
+
 fetch('/api/paystack/verify', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ reference: ref })
-}).then(function (r) { return r.json(); }).then(function (j) {
-  if (j && j.ok && j.valid) {
+  body: JSON.stringify({ reference: ref }),
+  signal: ctrl ? ctrl.signal : undefined
+}).then(function (r) {
+  if (r.ok === false) throw new Error('http_' + r.status);
+  return r.json();
+}).then(function (j) {
+  if (timer) clearTimeout(timer);
+  if (!j || j.ok !== true) throw new Error('transient');
+  if (j.valid) {
+    var saved = false;
     try {
       localStorage.setItem('kiepie_pending_payment', ref);
-      sessionStorage.setItem('kiepie_payment', ref);
-    } catch (_) {}
+      saved = true;
+    } catch (_) { saved = false; }
+    var NAMES = { lea: 'LEA UNICORN', bigben: 'BIG-BEN F1', evan: 'EVAN THE SKELETON' };
+    if (!saved) {
+      $('st').textContent = '⚠️';
+      $('title').textContent = 'PAYMENT VERIFIED — SAVE BLOCKED';
+      $('sub').textContent = 'Your payment succeeded, but this browser blocked saving the unlock. Allow site data or open /pay/restore.html with your reference.';
+      $('help').textContent = 'Receipt reference: ' + ref;
+      $('act').hidden = false;
+      return;
+    }
     $('st').textContent = '🎉';
     $('title').textContent = 'THANK YOU, SUPPORTER!';
-    var NAMES = { lea: 'LEA UNICORN', bigben: 'BIG-BEN F1', evan: 'EVAN THE SKELETON' };
     $('sub').textContent = (j.vehicle ? (NAMES[j.product] || 'Your unlock') : 'Your unlock') + ' is ready — the game finishes verifying on the menu screen.';
     $('note').hidden = false;
     $('note').textContent = j.note || 'All proceeds go to developing Kiepie — new vehicles, arenas, and modes.';
@@ -76,14 +94,16 @@ fetch('/api/paystack/verify', {
     $('st').textContent = '❌';
     $('title').textContent = 'PAYMENT NOT CONFIRMED';
     $('sub').textContent = 'No matching completed payment for this reference yet. If you were charged, wait a minute and reopen the support screen — or contact us with your Paystack receipt.';
-    $('help').textContent = 'Tip: a bank app can show a charge before Paystack fully confirms it here.';
+    $('help').textContent = 'Tip: a bank app can show a charge before Paystack fully confirms it here. Reference: ' + ref;
     $('act').hidden = false;
     $('retry').hidden = false;
   }
 }).catch(function () {
+  if (timer) clearTimeout(timer);
   $('st').textContent = '📡';
   $('title').textContent = 'CONNECTION PROBLEM';
   $('sub').textContent = 'We could not reach the verification service. Your payment is safe with Paystack — reopen the support screen in the game in a minute.';
+  $('help').textContent = 'Receipt reference for restore: ' + ref;
   $('act').hidden = false;
   $('retry').hidden = false;
 });
